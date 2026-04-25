@@ -13,22 +13,21 @@ import { Settings } from './pages/Settings';
 
 const AppContent: React.FC = () => {
   const { profileId, activeTab } = useAppContext();
-
   if (!profileId) return <Onboarding />;
-
   return (
     <>
       <div style={{ minHeight: '100vh' }}>
-        {activeTab === 'home'     && <Home />}
-        {activeTab === 'tracker'  && <Tracker />}
-        {activeTab === 'health'   && <Health />}
-        {activeTab === 'reports'  && <Reports />}
-        {activeTab === 'profile'  && <ProfilePage />}
-        {activeTab === 'settings' && <Settings />}
+        {activeTab === 'home'    && <Home />}
+        {activeTab === 'tracker' && <Tracker />}
+        {activeTab === 'health'  && <Health />}
+        {activeTab === 'reports' && <Reports />}
+        {activeTab === 'profile' && <ProfilePage />}
       </div>
       <EmergencyFAB />
       <BottomNav />
       <Toast />
+      {/* Settings rendered as overlay when needed — accessed from Profile */}
+      <Settings />
     </>
   );
 };

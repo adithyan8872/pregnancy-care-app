@@ -1,5 +1,6 @@
 import React from 'react';
 import { getBabySize } from '../utils/pregnancy';
+import { useAppContext } from '../context/AppContext';
 
 interface Props { weeks: number; onBack: () => void; }
 
@@ -25,6 +26,7 @@ function getWeekData(weeks: number) {
 }
 
 export const WeeklyDetail: React.FC<Props> = ({ weeks, onBack }) => {
+  const { t } = useAppContext();
   const data = getWeekData(weeks);
   const baby = getBabySize(weeks);
 
@@ -32,47 +34,42 @@ export const WeeklyDetail: React.FC<Props> = ({ weeks, onBack }) => {
     <div style={{ padding: '16px', paddingBottom: '100px' }}>
       <div className="flex items-center gap-3 mb-6">
         <button onClick={onBack} style={{ background: 'none', border: 'none', fontSize: '24px', cursor: 'pointer' }}>←</button>
-        <h2 style={{ fontFamily: 'DM Serif Display, serif', fontSize: '22px' }}>Week {weeks} Update</h2>
+        <h2 style={{ fontFamily: 'DM Serif Display, serif', fontSize: '22px' }}>{t('week')} {weeks} {t('weekUpdate')}</h2>
       </div>
 
-      {/* Hero */}
       <div className="card mb-4" style={{ background: 'linear-gradient(135deg, #FCE4EC, #F3E5F5)', textAlign: 'center', padding: '24px' }}>
         <div style={{ fontSize: '72px', marginBottom: '8px' }}>{baby.emoji}</div>
         <h1 style={{ fontFamily: 'DM Serif Display, serif', fontSize: '48px', color: 'var(--pink-dark)', lineHeight: 1 }}>{weeks}</h1>
-        <p style={{ color: 'var(--text-muted)', fontWeight: 700, fontSize: '14px', marginTop: '4px' }}>WEEKS PREGNANT</p>
+        <p style={{ color: 'var(--text-muted)', fontWeight: 700, fontSize: '14px', marginTop: '4px' }}>{t('weeksPregnantLabel')}</p>
         <div style={{ marginTop: '12px', display: 'inline-block', backgroundColor: 'var(--pink)', color: 'white', padding: '4px 16px', borderRadius: '20px', fontSize: '13px', fontWeight: 700 }}>
-          Size of a {data.comparison} {data.compEmoji}
+          {t('sizeOf')} {data.comparison} {data.compEmoji}
         </div>
       </div>
 
-      {/* Baby Development */}
       <div className="card mb-4">
         <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', color: 'var(--pink-dark)' }}>
-          👶 Baby Development
+          👶 {t('babyDevelopment')}
         </h3>
         <p style={{ lineHeight: 1.7, fontSize: '14px', color: 'var(--text)' }}>{data.babyDev}</p>
       </div>
 
-      {/* Mom Changes */}
       <div className="card mb-4">
         <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', color: 'var(--lavender)' }}>
-          🤰 Mom Changes
+          🤰 {t('momChanges')}
         </h3>
         <p style={{ lineHeight: 1.7, fontSize: '14px', color: 'var(--text)' }}>{data.momChanges}</p>
       </div>
 
-      {/* Nutrition */}
       <div className="card mb-4">
         <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', color: 'var(--teal)' }}>
-          🍎 Nutrition Tips
+          🍎 {t('nutritionTips')}
         </h3>
         <p style={{ lineHeight: 1.7, fontSize: '14px', color: 'var(--text)' }}>{data.nutrition}</p>
       </div>
 
-      {/* Exercise */}
       <div className="card mb-4">
         <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px', color: 'var(--amber)' }}>
-          🏃‍♀️ Exercise
+          🏃‍♀️ {t('exerciseLabel')}
         </h3>
         <p style={{ lineHeight: 1.7, fontSize: '14px', color: 'var(--text)' }}>{data.exercise}</p>
       </div>

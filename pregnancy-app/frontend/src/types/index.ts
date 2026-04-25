@@ -28,4 +28,4 @@ export interface AmbulanceAlert {
   driver?: AmbulanceDriver;
 }
 
-export type TabId = 'home' | 'tracker' | 'health' | 'reports' | 'profile' | 'settings';
+export type TabId = 'home' | 'tracker' | 'health' | 'reports' | 'profile';

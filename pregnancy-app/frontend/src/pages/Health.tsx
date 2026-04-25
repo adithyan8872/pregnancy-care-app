@@ -41,7 +41,7 @@ export const Health: React.FC = () => {
 };
 
 const DietTab: React.FC<{ profileId: string }> = ({ profileId }) => {
-  const { showToast } = useAppContext();
+  const { showToast, t } = useAppContext();
   const [summary, setSummary] = useState({ totals: { ironMg: 0, calciumMg: 0, folateMcg: 0 }, goals: { ironMg: 27, calciumMg: 1000, folateMcg: 600 } });
 
   useEffect(() => {
@@ -53,9 +53,9 @@ const DietTab: React.FC<{ profileId: string }> = ({ profileId }) => {
       await api.post(`/diet/${profileId}`, { meal: 'Lunch', foods: ['Spinach', 'Dal'], ironMg: 5, calciumMg: 150, folateMcg: 100 });
       const res = await api.get(`/diet/${profileId}/today/summary`);
       setSummary(res.data);
-      showToast('Food logged successfully!', 'success');
+      showToast(t('foodLoggedSuccess'), 'success');
     } catch {
-      showToast('Failed to log food', 'error');
+      showToast(t('foodLogFailed'), 'error');
     }
   };
 
@@ -86,8 +86,8 @@ const DietTab: React.FC<{ profileId: string }> = ({ profileId }) => {
   return (
     <div>
       <div className="card mb-6" style={{ background: 'linear-gradient(135deg, var(--red), var(--amber))', color: 'white' }}>
-        <h2 className="mb-2">🩸 ANTI-ANEMIA PLAN</h2>
-        <p style={{ fontSize: '13px', marginBottom: '16px' }}>Iron-rich Indian foods to prevent anemia:</p>
+        <h2 className="mb-2">🩸 {t('antiAnemiaPlan')}</h2>
+        <p style={{ fontSize: '13px', marginBottom: '16px' }}>{t('ironRichFoods')}</p>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {ironFoods.map(f => (
             <div key={f.name} className="flex justify-between items-center" style={{ backgroundColor: 'rgba(255,255,255,0.15)', padding: '8px 12px', borderRadius: '12px' }}>
@@ -102,15 +102,15 @@ const DietTab: React.FC<{ profileId: string }> = ({ profileId }) => {
       </div>
 
       <div className="card mb-6">
-        <h3 className="mb-4">Today's Nutrition</h3>
+        <h3 className="mb-4">{t('todaysNutrition')}</h3>
         {renderBar('Iron', summary.totals.ironMg, summary.goals.ironMg, 'var(--red)', 'mg')}
         {renderBar('Calcium', summary.totals.calciumMg, summary.goals.calciumMg, 'var(--teal)', 'mg')}
         {renderBar('Folate', summary.totals.folateMcg, summary.goals.folateMcg, 'var(--green)', 'mcg')}
-        <button className="btn btn-outline w-full mt-4" onClick={logDemoFood}>+ Log Demo Food</button>
+        <button className="btn btn-outline w-full mt-4" onClick={logDemoFood}>{t('logDemoFood')}</button>
       </div>
 
       <div className="card">
-        <h3 className="mb-4">Recommended Meal Plan</h3>
+        <h3 className="mb-4">{t('recommendedMealPlan')}</h3>
         {[
           { meal: 'Breakfast', items: 'Ragi porridge + banana + milk' },
           { meal: 'Mid-morning', items: 'Dates + almonds' },
@@ -162,21 +162,18 @@ const EXERCISES = [
 ];
 
 const ExerciseTab: React.FC = () => {
+  const { t } = useAppContext();
   const [expanded, setExpanded] = useState<string | null>(null);
 
   return (
     <div>
-      <h2 className="mb-4">Safe Exercises by Trimester</h2>
+      <h2 className="mb-4">{t('safeExercises')}</h2>
       {EXERCISES.map(group => (
         <div key={group.trimester} className="card mb-4" style={{ borderLeft: `4px solid ${group.color}` }}>
-          <h3 className="mb-3" style={{ color: group.color }}>Trimester {group.trimester}</h3>
+          <h3 className="mb-3" style={{ color: group.color }}>{t('trimester')} {group.trimester}</h3>
           {group.items.map(ex => (
             <div key={ex.name} style={{ marginBottom: '8px' }}>
-              <div
-                className="flex justify-between items-center"
-                style={{ cursor: 'pointer', padding: '8px', backgroundColor: '#fafafa', borderRadius: '8px' }}
-                onClick={() => setExpanded(expanded === ex.name ? null : ex.name)}
-              >
+              <div className="flex justify-between items-center" style={{ cursor: 'pointer', padding: '8px', backgroundColor: '#fafafa', borderRadius: '8px' }} onClick={() => setExpanded(expanded === ex.name ? null : ex.name)}>
                 <div>
                   <p style={{ fontWeight: 700, fontSize: '14px' }}>{ex.name}</p>
                   <p style={{ fontSize: '12px', color: 'var(--text-muted)' }}>⏱ {ex.duration}</p>
@@ -185,8 +182,8 @@ const ExerciseTab: React.FC = () => {
               </div>
               {expanded === ex.name && (
                 <div style={{ padding: '10px 12px', backgroundColor: '#f5f5f5', borderRadius: '0 0 8px 8px', fontSize: '13px' }}>
-                  <p className="mb-2"><span style={{ fontWeight: 700, color: 'var(--green)' }}>✅ Benefits:</span> {ex.benefits}</p>
-                  <p><span style={{ fontWeight: 700, color: 'var(--amber)' }}>⚠️ Safety:</span> {ex.safety}</p>
+                  <p className="mb-2"><span style={{ fontWeight: 700, color: 'var(--green)' }}>✅ {t('benefits')}:</span> {ex.benefits}</p>
+                  <p><span style={{ fontWeight: 700, color: 'var(--amber)' }}>⚠️ {t('safety')}:</span> {ex.safety}</p>
                 </div>
               )}
             </div>
@@ -198,7 +195,7 @@ const ExerciseTab: React.FC = () => {
 };
 
 const ScheduleTab: React.FC<{ profileId: string }> = ({ profileId }) => {
-  const { showToast } = useAppContext();
+  const { showToast, t } = useAppContext();
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
 
   useEffect(() => {
@@ -209,7 +206,7 @@ const ScheduleTab: React.FC<{ profileId: string }> = ({ profileId }) => {
     try {
       const res = await api.patch(`/schedule/${profileId}/${id}`, { completed: !current });
       setSchedule(schedule.map(s => s.id === id ? res.data : s));
-      showToast(current ? 'Marked incomplete' : 'Marked complete ✅', 'success');
+      showToast(current ? t('markedIncomplete') : t('markedComplete'), 'success');
     } catch { console.error('Toggle failed'); }
   };
 
@@ -232,7 +229,7 @@ const ScheduleTab: React.FC<{ profileId: string }> = ({ profileId }) => {
           }} />
           <div className="flex justify-between items-start mb-2">
             <h3 style={{ textDecoration: item.completed ? 'line-through' : 'none', color: item.completed ? 'var(--text-muted)' : 'var(--text)', fontSize: '15px' }}>
-              Week {item.week}: {item.title}
+              {t('week')} {item.week}: {item.title}
             </h3>
             <input type="checkbox" checked={item.completed} onChange={() => handleToggle(item.id, item.completed)} style={{ width: '20px', height: '20px', cursor: 'pointer' }} />
           </div>
@@ -246,7 +243,7 @@ const ScheduleTab: React.FC<{ profileId: string }> = ({ profileId }) => {
 };
 
 const AshaTab: React.FC<{ profileId: string }> = ({ profileId }) => {
-  const { profile, setProfile, showToast } = useAppContext();
+  const { profile, setProfile, showToast, t } = useAppContext();
   const [ashaName, setAshaName] = useState(profile?.ashaName || '');
   const [ashaPhone, setAshaPhone] = useState(profile?.ashaPhone || '');
   const [saving, setSaving] = useState(false);
@@ -256,9 +253,9 @@ const AshaTab: React.FC<{ profileId: string }> = ({ profileId }) => {
     try {
       const res = await api.put(`/profile/${profileId}`, { ...profile, ashaName, ashaPhone });
       setProfile(res.data);
-      showToast('ASHA details saved!', 'success');
+      showToast(t('saveSettings'), 'success');
     } catch {
-      showToast('Failed to save', 'error');
+      showToast(t('foodLogFailed'), 'error');
     } finally {
       setSaving(false);
     }
@@ -268,39 +265,36 @@ const AshaTab: React.FC<{ profileId: string }> = ({ profileId }) => {
     <div>
       <div className="card mb-6" style={{ background: 'linear-gradient(135deg, var(--teal-light), var(--lavender-light))' }}>
         <div style={{ fontSize: '48px', textAlign: 'center', marginBottom: '12px' }}>👩‍⚕️</div>
-        <h2 className="text-center mb-2">Your ASHA Worker</h2>
+        <h2 className="text-center mb-2">{t('ashaWorker')}</h2>
         <p className="text-muted text-center" style={{ fontSize: '13px' }}>
           ASHA (Accredited Social Health Activist) workers provide free maternal health support at your doorstep.
         </p>
       </div>
-
       <div className="card mb-4">
-        <h3 className="mb-4">ASHA Contact Details</h3>
-        <label className="text-muted" style={{ fontSize: '12px' }}>ASHA Worker Name</label>
-        <input type="text" className="input-field" placeholder="Enter ASHA worker's name" value={ashaName} onChange={e => setAshaName(e.target.value)} />
-        <label className="text-muted" style={{ fontSize: '12px' }}>Phone Number</label>
+        <h3 className="mb-4">{t('ashaContactDetails')}</h3>
+        <label className="text-muted" style={{ fontSize: '12px' }}>{t('ashaWorkerName')}</label>
+        <input type="text" className="input-field" placeholder={t('ashaWorkerName')} value={ashaName} onChange={e => setAshaName(e.target.value)} />
+        <label className="text-muted" style={{ fontSize: '12px' }}>{t('phoneNumber')}</label>
         <input type="tel" className="input-field" placeholder="+91 XXXXX XXXXX" value={ashaPhone} onChange={e => setAshaPhone(e.target.value)} />
         <button className="btn btn-primary w-full" onClick={handleSave} disabled={saving}>
-          {saving ? 'Saving...' : 'Save ASHA Details'}
+          {saving ? t('saving') : t('saveAshaDetails')}
         </button>
       </div>
-
       {ashaPhone && (
         <div className="card mb-4">
-          <h3 className="mb-3">Contact {ashaName || 'ASHA Worker'}</h3>
+          <h3 className="mb-3">{t('contactAshaWorker')} {ashaName || t('asha')}</h3>
           <div className="flex gap-3">
             <a href={`tel:${ashaPhone}`} className="btn flex-1 text-center" style={{ backgroundColor: 'var(--teal)', color: 'white', textDecoration: 'none' }}>
-              📞 Call ASHA
+              📞 {t('callAsha')}
             </a>
             <a href={`https://wa.me/${ashaPhone.replace(/\D/g, '')}`} className="btn flex-1 text-center" style={{ backgroundColor: '#25D366', color: 'white', textDecoration: 'none' }}>
-              💬 WhatsApp
+              💬 {t('whatsapp')}
             </a>
           </div>
         </div>
       )}
-
       <div className="card" style={{ backgroundColor: '#E8F5E9' }}>
-        <h3 className="mb-3" style={{ color: '#2E7D32' }}>What ASHA Workers Do</h3>
+        <h3 className="mb-3" style={{ color: '#2E7D32' }}>{t('whatAshaDo')}</h3>
         {[
           '🏠 Home visits during pregnancy',
           '💊 Distribute iron & folic acid tablets',

@@ -6,12 +6,12 @@ import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContai
 import { computeDueDate, computeWeeksPregnant, daysUntilDue } from '../utils/pregnancy';
 
 export const Tracker: React.FC = () => {
-  const { profileId, profile } = useAppContext();
+  const { profileId, profile, t } = useAppContext();
   const [subTab, setSubTab] = useState<'kick' | 'contraction' | 'bmi' | 'due'>('kick');
 
   return (
     <div className="p-4" style={{ paddingBottom: '100px' }}>
-      <h1 className="mb-4 hero-heading" style={{ fontSize: '28px' }}>Trackers</h1>
+      <h1 className="mb-4 hero-heading" style={{ fontSize: '28px' }}>{t('trackers')}</h1>
 
       <div className="flex mb-6" style={{ backgroundColor: 'var(--white)', borderRadius: '24px', padding: '4px', boxShadow: 'var(--card-shadow)' }}>
         {(['kick', 'contraction', 'bmi', 'due'] as const).map(tab => (
@@ -21,7 +21,7 @@ export const Tracker: React.FC = () => {
             style={{ flex: 1, padding: '8px', fontSize: '13px', backgroundColor: subTab === tab ? 'var(--pink)' : 'transparent', color: subTab === tab ? 'white' : 'var(--text)' }}
             onClick={() => setSubTab(tab)}
           >
-            {tab === 'kick' ? 'Kick' : tab === 'contraction' ? 'Timer' : tab === 'bmi' ? 'BMI' : 'Due'}
+            {tab === 'kick' ? t('kick') : tab === 'contraction' ? t('timer') : tab === 'bmi' ? t('bmi') : t('due')}
           </button>
         ))}
       </div>
@@ -35,7 +35,7 @@ export const Tracker: React.FC = () => {
 };
 
 const KickCounter: React.FC<{ profileId: string }> = ({ profileId }) => {
-  const { showToast } = useAppContext();
+  const { showToast, t } = useAppContext();
   const [kicks, setKicks] = useState<KickEntry[]>([]);
   const [sessionId, setSessionId] = useState(localStorage.getItem('kickSessionId') || '');
   const [sessionStartTime, setSessionStartTime] = useState(localStorage.getItem('kickStartTime') || '');
@@ -79,29 +79,23 @@ const KickCounter: React.FC<{ profileId: string }> = ({ profileId }) => {
 
   return (
     <div className="card text-center">
-      <h2 className="mb-4">Kick Counter 👶</h2>
-      <p className="text-muted mb-4">Goal: 10 kicks in 2 hours</p>
+      <h2 className="mb-4">{t('kickCounter')} 👶</h2>
+      <p className="text-muted mb-4">{t('kickGoal')}</p>
 
       {hoursElapsed > 2 && count < 10 && (
         <div style={{ backgroundColor: 'var(--amber)', color: 'white', padding: '8px', borderRadius: '8px', marginBottom: '16px', fontSize: '14px' }}>
-          ⚠️ Over 2 hours. If you haven't felt 10 kicks, consult your doctor.
+          ⚠️ {t('over2hrs')}
         </div>
       )}
 
       <button
         onClick={handleTap}
-        style={{
-          width: '200px', height: '200px', borderRadius: '100px',
-          background: 'linear-gradient(135deg, var(--pink), var(--lavender))',
-          color: 'white', fontSize: '24px', fontWeight: 800, border: 'none',
-          boxShadow: '0 8px 32px rgba(244,143,177,0.4)', cursor: 'pointer',
-          marginBottom: '24px', transition: 'transform 0.1s',
-        }}
+        style={{ width: '200px', height: '200px', borderRadius: '100px', background: 'linear-gradient(135deg, var(--pink), var(--lavender))', color: 'white', fontSize: '24px', fontWeight: 800, border: 'none', boxShadow: '0 8px 32px rgba(244,143,177,0.4)', cursor: 'pointer', marginBottom: '24px', transition: 'transform 0.1s' }}
         onPointerDown={e => (e.currentTarget.style.transform = 'scale(0.95)')}
         onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
       >
         <span style={{ fontSize: '48px', display: 'block', marginBottom: '8px' }}>{count}</span>
-        TAP TO RECORD
+        {t('tapToRecord')}
       </button>
 
       <div style={{ height: '8px', backgroundColor: 'var(--pink-light)', borderRadius: '4px', marginBottom: '24px', overflow: 'hidden' }}>
@@ -109,8 +103,8 @@ const KickCounter: React.FC<{ profileId: string }> = ({ profileId }) => {
       </div>
 
       <div className="flex justify-between mb-4">
-        <button className="btn btn-outline" onClick={startNewSession}>New Session</button>
-        <button className="btn btn-outline" style={{ borderColor: 'var(--text-muted)', color: 'var(--text-muted)' }} onClick={clearSession}>Clear</button>
+        <button className="btn btn-outline" onClick={startNewSession}>{t('newSession')}</button>
+        <button className="btn btn-outline" style={{ borderColor: 'var(--text-muted)', color: 'var(--text-muted)' }} onClick={clearSession}>{t('clear')}</button>
       </div>
 
       {sessionKicks.length > 0 && (
@@ -131,7 +125,7 @@ const KickCounter: React.FC<{ profileId: string }> = ({ profileId }) => {
 };
 
 const ContractionTimer: React.FC<{ profileId: string }> = ({ profileId }) => {
-  const { showToast } = useAppContext();
+  const { showToast, t } = useAppContext();
   const [contractions, setContractions] = useState<ContractionEntry[]>([]);
   const [isActive, setIsActive] = useState(false);
   const [startTime, setStartTime] = useState<number | null>(null);
@@ -188,14 +182,14 @@ const ContractionTimer: React.FC<{ profileId: string }> = ({ profileId }) => {
   let statusCard = null;
   if (sessionEntries.length >= 2) {
     const avgInterval = sessionEntries.slice(-2).reduce((sum, c) => sum + c.interval, 0) / 2 / 60;
-    if (avgInterval < 5 && avgInterval > 0) statusCard = { color: 'var(--red)', text: '🚨 Go to hospital NOW!' };
-    else if (avgInterval < 10) statusCard = { color: 'var(--amber)', text: '⚠️ Active labor, prepare to leave' };
-    else statusCard = { color: 'var(--green)', text: '✅ Early labor, stay home' };
+    if (avgInterval < 5 && avgInterval > 0) statusCard = { color: 'var(--red)', text: t('goToHospital') };
+    else if (avgInterval < 10) statusCard = { color: 'var(--amber)', text: t('activeLaborLeave') };
+    else statusCard = { color: 'var(--green)', text: t('earlyLaborHome') };
   }
 
   return (
     <div className="card text-center" style={{ boxShadow: isActive ? '0 0 20px rgba(239, 83, 80, 0.4)' : 'var(--card-shadow)', transition: 'box-shadow 0.3s' }}>
-      <h2 className="mb-4">Contraction Timer ⏱️</h2>
+      <h2 className="mb-4">{t('contractionTimerTitle')} ⏱️</h2>
 
       {statusCard && (
         <div style={{ backgroundColor: statusCard.color, color: 'white', padding: '12px', borderRadius: '8px', marginBottom: '24px', fontWeight: 700 }}>
@@ -208,17 +202,17 @@ const ContractionTimer: React.FC<{ profileId: string }> = ({ profileId }) => {
       </div>
 
       <button className="btn mb-6" onClick={toggleTimer} style={{ width: '100%', padding: '16px', fontSize: '18px', backgroundColor: isActive ? 'var(--red)' : 'var(--green)', color: 'white' }}>
-        {isActive ? 'STOP CONTRACTION' : 'START CONTRACTION'}
+        {isActive ? t('stopContraction') : t('startContraction')}
       </button>
 
       {sessionEntries.length > 0 && (
         <>
           <div className="flex justify-between items-center mb-4">
-            <h3 style={{ fontSize: '16px' }}>Session Log</h3>
-            <button className="btn" style={{ padding: '4px 8px', fontSize: '12px', backgroundColor: '#eee' }} onClick={clearSession}>Clear</button>
+            <h3 style={{ fontSize: '16px' }}>{t('sessionLog')}</h3>
+            <button className="btn" style={{ padding: '4px 8px', fontSize: '12px', backgroundColor: '#eee' }} onClick={clearSession}>{t('clear')}</button>
           </div>
           <table style={{ width: '100%', textAlign: 'left', fontSize: '14px' }}>
-            <thead><tr><th>#</th><th>Duration</th><th>Interval</th></tr></thead>
+            <thead><tr><th>#</th><th>{t('duration')}</th><th>{t('interval')}</th></tr></thead>
             <tbody>
               {sessionEntries.map((c, i) => (
                 <tr key={c.id} style={{ borderTop: '1px solid #eee' }}>
@@ -236,7 +230,7 @@ const ContractionTimer: React.FC<{ profileId: string }> = ({ profileId }) => {
 };
 
 const BmiTracker: React.FC<{ profileId: string; profile: any }> = ({ profileId }) => {
-  const { showToast } = useAppContext();
+  const { showToast, t } = useAppContext();
   const [entries, setEntries] = useState<BmiEntry[]>([]);
   const [weight, setWeight] = useState('');
   const [height, setHeight] = useState('');
@@ -268,10 +262,10 @@ const BmiTracker: React.FC<{ profileId: string; profile: any }> = ({ profileId }
   let recommendation = '', category = '';
   if (lastEntry) {
     const bmi = lastEntry.bmi;
-    if (bmi < 18.5) { category = 'Underweight'; recommendation = '12.7–18.1 kg'; }
-    else if (bmi < 25) { category = 'Normal'; recommendation = '11.3–15.9 kg'; }
-    else if (bmi < 30) { category = 'Overweight'; recommendation = '6.8–11.3 kg'; }
-    else { category = 'Obese'; recommendation = '5–9 kg'; }
+    if (bmi < 18.5) { category = t('underweight'); recommendation = '12.7–18.1 kg'; }
+    else if (bmi < 25) { category = t('normal'); recommendation = '11.3–15.9 kg'; }
+    else if (bmi < 30) { category = t('overweight'); recommendation = '6.8–11.3 kg'; }
+    else { category = t('obese'); recommendation = '5–9 kg'; }
   }
 
   const chartData = entries.slice(-10).map(e => ({
@@ -282,20 +276,20 @@ const BmiTracker: React.FC<{ profileId: string; profile: any }> = ({ profileId }
   return (
     <div>
       <div className="card mb-6">
-        <h2 className="mb-4 text-center">BMI & Weight ⚖️</h2>
+        <h2 className="mb-4 text-center">{t('bmiWeight')} ⚖️</h2>
         <div className="flex gap-4 mb-4">
           <div style={{ flex: 1 }}>
-            <label className="text-muted" style={{ fontSize: '12px' }}>Weight (kg)</label>
+            <label className="text-muted" style={{ fontSize: '12px' }}>{t('weightKg')}</label>
             <input type="number" className="input-field" value={weight} onChange={e => setWeight(e.target.value)} placeholder="e.g. 65" />
           </div>
           <div style={{ flex: 1 }}>
-            <label className="text-muted" style={{ fontSize: '12px' }}>Height (cm)</label>
+            <label className="text-muted" style={{ fontSize: '12px' }}>{t('heightCm')}</label>
             <input type="number" className="input-field" value={height} onChange={e => setHeight(e.target.value)} placeholder="e.g. 160" />
           </div>
         </div>
         <div className="flex gap-3">
-          <button className="btn btn-primary flex-1" onClick={handleLog}>LOG WEIGHT</button>
-          <button className="btn btn-outline" onClick={handleClear} style={{ borderColor: 'var(--red)', color: 'var(--red)' }}>Clear Data</button>
+          <button className="btn btn-primary flex-1" onClick={handleLog}>{t('logWeight')}</button>
+          <button className="btn btn-outline" onClick={handleClear} style={{ borderColor: 'var(--red)', color: 'var(--red)' }}>{t('clearData')}</button>
         </div>
       </div>
 
@@ -303,13 +297,13 @@ const BmiTracker: React.FC<{ profileId: string; profile: any }> = ({ profileId }
         <div className="card mb-6 text-center" style={{ backgroundColor: 'var(--teal-light)' }}>
           <h3 style={{ color: 'var(--teal)', fontSize: '24px' }}>BMI: {lastEntry.bmi}</h3>
           <p style={{ fontWeight: 700 }}>{category}</p>
-          <p className="text-muted" style={{ fontSize: '14px', marginTop: '8px' }}>Recommended weight gain: {recommendation}</p>
+          <p className="text-muted" style={{ fontSize: '14px', marginTop: '8px' }}>{t('recommendedGain')}: {recommendation}</p>
         </div>
       )}
 
       {entries.length > 0 && (
         <div className="card mb-6">
-          <h3 className="mb-4" style={{ fontSize: '16px' }}>Weight Trend</h3>
+          <h3 className="mb-4" style={{ fontSize: '16px' }}>{t('weightTrend')}</h3>
           <ResponsiveContainer width="100%" height={200}>
             <LineChart data={chartData}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eee" />
@@ -326,6 +320,7 @@ const BmiTracker: React.FC<{ profileId: string; profile: any }> = ({ profileId }
 };
 
 const DueDateCalculator: React.FC<{ profile: any }> = ({ profile }) => {
+  const { t } = useAppContext();
   const [lmp, setLmp] = useState(profile?.lmpDate || '');
   const dueDate = computeDueDate(lmp);
   const weeks = computeWeeksPregnant(lmp);
@@ -334,33 +329,31 @@ const DueDateCalculator: React.FC<{ profile: any }> = ({ profile }) => {
 
   return (
     <div className="card text-center">
-      <h2 className="mb-4">Due Date 📅</h2>
+      <h2 className="mb-4">{t('dueDateTitle')} 📅</h2>
       <div className="mb-6">
-        <label className="text-muted" style={{ display: 'block', textAlign: 'left', fontSize: '14px', marginBottom: '4px' }}>Last Menstrual Period</label>
+        <label className="text-muted" style={{ display: 'block', textAlign: 'left', fontSize: '14px', marginBottom: '4px' }}>{t('lastMenstrualPeriod')}</label>
         <input type="date" className="input-field" value={lmp} onChange={e => setLmp(e.target.value)} />
       </div>
-
       {lmp && (
         <>
           <div style={{ backgroundColor: 'var(--pink-light)', padding: '16px', borderRadius: '16px', marginBottom: '24px' }}>
-            <p className="text-muted" style={{ fontSize: '14px' }}>Estimated Due Date</p>
+            <p className="text-muted" style={{ fontSize: '14px' }}>{t('estimatedDueDate')}</p>
             <p style={{ fontSize: '22px', fontWeight: 800, color: 'var(--pink-dark)', margin: '8px 0' }}>
               {new Date(dueDate).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
             </p>
           </div>
-
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '24px' }}>
             <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '12px' }}>
-              <p className="text-muted" style={{ fontSize: '12px' }}>Gestational Age</p>
-              <p style={{ fontSize: '18px', fontWeight: 700 }}>{weeks} Weeks</p>
+              <p className="text-muted" style={{ fontSize: '12px' }}>{t('gestationalAge')}</p>
+              <p style={{ fontSize: '18px', fontWeight: 700 }}>{weeks} {t('weeks')}</p>
             </div>
             <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '12px' }}>
-              <p className="text-muted" style={{ fontSize: '12px' }}>Days Remaining</p>
+              <p className="text-muted" style={{ fontSize: '12px' }}>{t('daysRemaining')}</p>
               <p style={{ fontSize: '18px', fontWeight: 700 }}>{daysRemaining}</p>
             </div>
             <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '12px', gridColumn: 'span 2' }}>
-              <p className="text-muted" style={{ fontSize: '12px' }}>Current Trimester</p>
-              <p style={{ fontSize: '18px', fontWeight: 700, color: 'var(--teal)' }}>Trimester {trimester}</p>
+              <p className="text-muted" style={{ fontSize: '12px' }}>{t('currentTrimester')}</p>
+              <p style={{ fontSize: '18px', fontWeight: 700, color: 'var(--teal)' }}>{t('trimester')} {trimester}</p>
             </div>
           </div>
         </>

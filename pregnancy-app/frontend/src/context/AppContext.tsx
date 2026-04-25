@@ -16,6 +16,7 @@ interface AppContextType {
   demoMode: boolean;
   theme: Theme;
   fontStyle: FontStyle;
+  showSettings: boolean;
   setProfile: (p: Profile | null) => void;
   setProfileId: (id: string) => void;
   setLanguage: (lang: LangCode) => void;
@@ -24,6 +25,7 @@ interface AppContextType {
   setDemoMode: (v: boolean) => void;
   setTheme: (t: Theme) => void;
   setFontStyle: (f: FontStyle) => void;
+  setShowSettings: (v: boolean) => void;
   t: (key: string) => string;
   showToast: (msg: string, type: 'success' | 'error') => void;
   toast: { msg: string; type: 'success' | 'error' } | null;
@@ -79,6 +81,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [demoMode, setDemoModeState] = useState<boolean>(localStorage.getItem('demoMode') === 'true');
   const [theme, setThemeState] = useState<Theme>((localStorage.getItem('appTheme') as Theme) || 'light');
   const [fontStyle, setFontStyleState] = useState<FontStyle>((localStorage.getItem('appFont') as FontStyle) || 'default');
+  const [showSettings, setShowSettingsState] = useState(false);
 
   // Apply theme + font on mount and changes
   useEffect(() => { applyTheme(theme, fontStyle); }, [theme, fontStyle]);
@@ -94,6 +97,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setDemoMode = (v: boolean) => { setDemoModeState(v); localStorage.setItem('demoMode', String(v)); };
   const setTheme = (t: Theme) => { setThemeState(t); localStorage.setItem('appTheme', t); };
   const setFontStyle = (f: FontStyle) => { setFontStyleState(f); localStorage.setItem('appFont', f); };
+  const setShowSettings = (v: boolean) => setShowSettingsState(v);
 
   const showToast = (msg: string, type: 'success' | 'error') => {
     setToast({ msg, type });
@@ -131,9 +135,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   return (
     <AppContext.Provider value={{
-      profile, profileId, language, apiKey, activeTab, demoMode, theme, fontStyle,
+      profile, profileId, language, apiKey, activeTab, demoMode, theme, fontStyle, showSettings,
       setProfile, setProfileId, setLanguage, setApiKey, setActiveTab, setDemoMode,
-      setTheme, setFontStyle, t, showToast, toast, getUserLocation,
+      setTheme, setFontStyle, setShowSettings, t, showToast, toast, getUserLocation,
     }}>
       {children}
     </AppContext.Provider>

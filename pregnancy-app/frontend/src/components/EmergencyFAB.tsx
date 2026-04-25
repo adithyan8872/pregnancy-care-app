@@ -1,7 +1,53 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useAppContext } from '../context/AppContext';
 import { EmergencyContact, AmbulanceDriver, AmbulanceAlert } from '../types';
 import api from '../utils/api';
+
+// ── OpenStreetMap for Emergency — Thousand Lights, Chennai ───────────────────
+const EmergencyMap: React.FC = () => {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<any>(null);
+  const [loaded, setLoaded] = useState(false);
+  const LAT = 13.0604, LON = 80.2496;
+
+  useEffect(() => {
+    if (!(window as any).L) {
+      const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(link);
+      const script = document.createElement('script'); script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; script.onload = () => setLoaded(true); document.head.appendChild(script);
+    } else { setLoaded(true); }
+  }, []);
+
+  useEffect(() => {
+    if (!loaded || !wrapperRef.current || mapRef.current) return;
+    const L = (window as any).L;
+    const map = L.map(wrapperRef.current, { zoomControl: true }).setView([LAT, LON], 15);
+    mapRef.current = map;
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
+    const pin = L.divIcon({ html: '<div style="width:14px;height:14px;background:#E91E8C;border:3px solid white;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,0.3)"></div>', iconSize:[14,14], iconAnchor:[7,7], className:'' });
+    L.marker([LAT, LON], { icon: pin }).addTo(map).bindPopup('<b>📍 Thousand Lights, Chennai</b>');
+    const q = `[out:json][timeout:15];(node["amenity"~"hospital|clinic|doctors|pharmacy"](around:3000,${LAT},${LON});way["amenity"~"hospital|clinic|doctors"](around:3000,${LAT},${LON}););out center 20;`;
+    fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`).then(r => r.json()).then(data => {
+      const clinicIcon = L.divIcon({ html: '<div style="width:20px;height:20px;background:#4DB6AC;border:2px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 2px 6px rgba(0,0,0,0.25)">🏥</div>', iconSize:[20,20], iconAnchor:[10,10], className:'' });
+      (data.elements || []).forEach((el: any) => {
+        const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+        if (lat && lon) L.marker([lat, lon], { icon: clinicIcon }).addTo(map).bindPopup(`<b>${el.tags?.name || 'Health Facility'}</b><br><span style="color:#4DB6AC;text-transform:capitalize">${el.tags?.amenity || 'clinic'}</span>`);
+      });
+    }).catch(() => {});
+  }, [loaded]);
+
+  useEffect(() => () => { if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; } }, []);
+
+  return (
+    <div className="card mb-4" style={{ padding: 0, overflow: 'hidden', borderRadius: '16px' }}>
+      <div ref={wrapperRef} style={{ width: '100%', height: '240px', background: '#E0F2F1' }}>
+        {!loaded && <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}><span style={{ fontSize: '28px' }}>🗺️</span><span style={{ color: 'var(--teal)', fontSize: '13px', fontWeight: 700 }}>Loading map...</span></div>}
+      </div>
+      <div style={{ padding: '8px 12px', backgroundColor: 'var(--teal-light)', fontSize: '12px', color: 'var(--teal)' }}>
+        📍 Hospitals & clinics near Thousand Lights, Chennai
+      </div>
+    </div>
+  );
+};
 
 export const EmergencyFAB: React.FC = () => {
   const { profileId, profile, showToast, getUserLocation } = useAppContext();
@@ -11,7 +57,6 @@ export const EmergencyFAB: React.FC = () => {
   const [activeAlerts, setActiveAlerts] = useState<AmbulanceAlert[]>([]);
   const [sosTriggered, setSosTriggered] = useState(false);
   const [loadingDrivers, setLoadingDrivers] = useState(false);
-  const [showAcceptModal, setShowAcceptModal] = useState<AmbulanceAlert | null>(null);
 
   useEffect(() => {
     if (open && profileId) {
@@ -216,21 +261,9 @@ export const EmergencyFAB: React.FC = () => {
           ))}
           {contacts.length === 0 && <p className="text-muted text-center p-4">No emergency contacts saved.</p>}
 
-          {/* Nearby Hospitals Map */}
+          {/* Nearby Hospitals Map — OpenStreetMap (Thousand Lights, Chennai) */}
           <h3 className="mb-2 mt-4">🏥 Nearby Hospitals</h3>
-          <div className="card mb-4" style={{ padding: 0, overflow: 'hidden', borderRadius: '16px' }}>
-            <iframe
-              title="Nearby Hospitals"
-              width="100%"
-              height="220"
-              style={{ border: 'none', display: 'block' }}
-              src="https://www.google.com/maps/embed/v1/search?key=AIzaSyD-9tSrke72PouQMnMX-a7eZSW0jkFMBWY&q=hospitals+near+me&zoom=13"
-              allowFullScreen
-            />
-            <div style={{ padding: '8px 12px', backgroundColor: 'var(--teal-light)', fontSize: '12px', color: 'var(--teal)' }}>
-              📍 Showing hospitals near your location
-            </div>
-          </div>
+          <EmergencyMap />
         </div>
       )}
     </>

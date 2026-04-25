@@ -7,6 +7,8 @@ import { ScheduleItem } from '../types';
 import { WeeklyDetail } from './WeeklyDetail';
 import { BumpTracking } from './BumpTracking';
 import { MamaChat } from '../components/MamaChat';
+import { loadEvents, saveEvents } from './ProfilePage';
+import type { CustomEvent } from './ProfilePage';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -99,6 +101,47 @@ const StreakRing: React.FC<{ streak: number; max?: number }> = ({ streak, max = 
   );
 };
 
+// ─── Inline Map for Home (Thousand Lights, Chennai) ──────────────────────────
+const HomeMap: React.FC = () => {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<any>(null);
+  const [loaded, setLoaded] = useState(false);
+  const LAT = 13.0604, LON = 80.2496;
+
+  useEffect(() => {
+    if (!(window as any).L) {
+      const link = document.createElement('link'); link.rel = 'stylesheet'; link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css'; document.head.appendChild(link);
+      const script = document.createElement('script'); script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js'; script.onload = () => setLoaded(true); document.head.appendChild(script);
+    } else { setLoaded(true); }
+  }, []);
+
+  useEffect(() => {
+    if (!loaded || !wrapperRef.current || mapRef.current) return;
+    const L = (window as any).L;
+    const map = L.map(wrapperRef.current, { zoomControl: false }).setView([LAT, LON], 15);
+    mapRef.current = map;
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
+    const pin = L.divIcon({ html: '<div style="width:12px;height:12px;background:#E91E8C;border:2px solid white;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,0.3)"></div>', iconSize:[12,12], iconAnchor:[6,6], className:'' });
+    L.marker([LAT, LON], { icon: pin }).addTo(map).bindPopup('<b>📍 Thousand Lights</b>');
+    const q = `[out:json][timeout:10];(node["amenity"~"hospital|clinic|doctors"](around:2500,${LAT},${LON}););out center 10;`;
+    fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`).then(r => r.json()).then(data => {
+      const clinicIcon = L.divIcon({ html: '<div style="width:18px;height:18px;background:#4DB6AC;border:2px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px">🏥</div>', iconSize:[18,18], iconAnchor:[9,9], className:'' });
+      (data.elements || []).forEach((el: any) => {
+        const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
+        if (lat && lon) L.marker([lat, lon], { icon: clinicIcon }).addTo(map).bindPopup(`<b>${el.tags?.name || 'Health Facility'}</b>`);
+      });
+    }).catch(() => {});
+  }, [loaded]);
+
+  useEffect(() => () => { if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; } }, []);
+
+  return (
+    <div ref={wrapperRef} style={{ width: '100%', height: '200px', borderRadius: '12px', overflow: 'hidden', border: '1px solid #E0E0E0', background: '#E0F2F1' }}>
+      {!loaded && <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}><span style={{ fontSize: '24px' }}>🗺️</span><span style={{ color: 'var(--teal)', fontSize: '13px', fontWeight: 700 }}>Loading map...</span></div>}
+    </div>
+  );
+};
+
 // ─── Main Component ───────────────────────────────────────────────────────────
 
 type SubPage = 'home' | 'bump' | 'weekly';
@@ -108,9 +151,10 @@ export const Home: React.FC = () => {
   const [showChat, setShowChat] = useState(false);
   const [showMamaChat, setShowMamaChat] = useState(false);
   const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
-  const [customEvents, setCustomEvents] = useState<{id:string;title:string;date:string;note:string;color:string}[]>(() => {
-    try { return JSON.parse(localStorage.getItem('customEvents') || '[]'); } catch { return []; }
-  });
+  const [customEvents, setCustomEvents] = useState<CustomEvent[]>(() => loadEvents());
+  const [showEventManager, setShowEventManager] = useState(false);
+  const [editingEvent, setEditingEvent] = useState<CustomEvent | null>(null);
+  const EVENT_COLORS = ['#F48FB1','#CE93D8','#4DB6AC','#FFB74D','#66BB6A','#EF5350'];
   const [selectedRead, setSelectedRead] = useState<typeof HELPFUL_READS[0] | null>(null);
   const [subPage, setSubPage] = useState<SubPage>('home');
   const [streak, setStreak] = useState(0);
@@ -398,26 +442,19 @@ export const Home: React.FC = () => {
       {/* Upcoming Schedule */}
       <div className="flex justify-between items-center mb-3">
         <h3 style={{ fontSize: '18px', fontWeight: 800 }}>📅 Upcoming</h3>
-        <button className="btn" style={{ padding: '4px 12px', fontSize: '12px', backgroundColor: 'var(--pink-light)', color: 'var(--pink-dark)' }} onClick={() => setActiveTab('profile')}>View All</button>
+        <button className="btn" style={{ padding: '4px 12px', fontSize: '12px', backgroundColor: 'var(--pink-light)', color: 'var(--pink-dark)' }} onClick={() => setShowEventManager(true)}>View All</button>
       </div>
       <div className="flex flex-col gap-3">
         {upcomingTasks.map(task => (
           <div key={task.id} className="card flex items-center" style={{ padding: '12px' }}>
-            <div style={{ width: '40px', height: '40px', borderRadius: '20px', backgroundColor: 'var(--pink-light)', color: 'var(--pink-dark)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, marginRight: '12px', flexShrink: 0 }}>
-              W{task.week}
-            </div>
-            <div>
-              <p style={{ fontWeight: 700, fontSize: '14px' }}>{task.title}</p>
-              <p className="text-muted" style={{ fontSize: '12px' }}>{task.description}</p>
-            </div>
+            <div style={{ width: '40px', height: '40px', borderRadius: '20px', backgroundColor: 'var(--pink-light)', color: 'var(--pink-dark)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, marginRight: '12px', flexShrink: 0 }}>W{task.week}</div>
+            <div><p style={{ fontWeight: 700, fontSize: '14px' }}>{task.title}</p><p className="text-muted" style={{ fontSize: '12px' }}>{task.description}</p></div>
           </div>
         ))}
         {customEvents.filter(e => e.date >= new Date().toISOString().split('T')[0]).slice(0,2).map(ev => (
           <div key={ev.id} className="card flex items-center" style={{ padding: '12px', borderLeft: `4px solid ${ev.color}` }}>
-            <div style={{ width: '40px', height: '40px', borderRadius: '20px', backgroundColor: ev.color + '22', color: ev.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', marginRight: '12px', flexShrink: 0 }}>
-              📌
-            </div>
-            <div>
+            <div style={{ width: '40px', height: '40px', borderRadius: '20px', backgroundColor: ev.color + '22', color: ev.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', marginRight: '12px', flexShrink: 0 }}>📌</div>
+            <div style={{ flex: 1 }}>
               <p style={{ fontWeight: 700, fontSize: '14px' }}>{ev.title}</p>
               <p className="text-muted" style={{ fontSize: '12px' }}>{new Date(ev.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{ev.note ? ` · ${ev.note}` : ''}</p>
             </div>
@@ -427,6 +464,76 @@ export const Home: React.FC = () => {
           <p className="text-muted">All caught up! 🎉</p>
         )}
       </div>
+
+      {/* ── Nearby Map (Thousand Lights, Chennai) ── */}
+      <div className="card mt-6" style={{ marginTop: '32px' }}>
+        <h3 style={{ fontSize: '16px', marginBottom: '4px' }}>🗺️ Nearby Hospitals</h3>
+        <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginBottom: '12px' }}>Thousand Lights, Chennai</p>
+        <HomeMap />
+      </div>
+
+      {/* ── Event Manager Modal ── */}
+      {showEventManager && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.55)', zIndex: 2500, display: 'flex', alignItems: 'flex-end' }} onClick={() => { setShowEventManager(false); setEditingEvent(null); }}>
+          <div style={{ background: 'var(--white)', borderRadius: '24px 24px 0 0', width: '100%', maxHeight: '85vh', overflowY: 'auto', padding: '24px', maxWidth: '430px', margin: '0 auto' }} onClick={e => e.stopPropagation()}>
+            <div style={{ width: '40px', height: '4px', background: '#eee', borderRadius: '2px', margin: '0 auto 16px' }} />
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h3 style={{ fontSize: '18px', fontWeight: 800 }}>📋 All Events</h3>
+              <button onClick={() => setShowEventManager(false)} style={{ background: 'none', border: 'none', fontSize: '22px', cursor: 'pointer', color: 'var(--text-muted)' }}>✕</button>
+            </div>
+
+            {/* Edit form */}
+            {editingEvent && (
+              <div style={{ padding: '16px', background: 'var(--pink-light)', borderRadius: '12px', marginBottom: '16px' }}>
+                <p style={{ fontWeight: 700, fontSize: '14px', marginBottom: '10px' }}>✏️ Edit Event</p>
+                <input className="input-field" placeholder="Title *" value={editingEvent.title} onChange={e => setEditingEvent({...editingEvent, title: e.target.value})} />
+                <input className="input-field" type="date" value={editingEvent.date} onChange={e => setEditingEvent({...editingEvent, date: e.target.value})} />
+                <input className="input-field" placeholder="Note" value={editingEvent.note} onChange={e => setEditingEvent({...editingEvent, note: e.target.value})} />
+                <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
+                  {EVENT_COLORS.map(c => <div key={c} onClick={() => setEditingEvent({...editingEvent, color: c})} style={{ width: '26px', height: '26px', borderRadius: '50%', background: c, cursor: 'pointer', border: editingEvent.color === c ? '3px solid #333' : '2px solid transparent' }} />)}
+                </div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button className="btn btn-primary" style={{ flex: 1, padding: '10px' }} onClick={() => {
+                    const updated = customEvents.map(e => e.id === editingEvent!.id ? editingEvent! : e);
+                    setCustomEvents(updated); saveEvents(updated); setEditingEvent(null);
+                  }}>Save</button>
+                  <button className="btn btn-outline" style={{ flex: 1, padding: '10px' }} onClick={() => setEditingEvent(null)}>Cancel</button>
+                </div>
+              </div>
+            )}
+
+            {/* Schedule items */}
+            {schedule.filter(s => s.appointmentDate).map(s => (
+              <div key={s.id} style={{ display: 'flex', gap: '12px', padding: '12px', background: 'var(--teal-light)', borderRadius: '12px', marginBottom: '8px', alignItems: 'center' }}>
+                <div style={{ textAlign: 'center', minWidth: '44px', background: 'var(--teal)', borderRadius: '8px', padding: '4px' }}>
+                  <p style={{ color: 'white', fontSize: '11px', fontWeight: 700 }}>{s.appointmentDate?.split('-')[2]}</p>
+                  <p style={{ color: 'white', fontSize: '9px' }}>{s.appointmentDate ? new Date(s.appointmentDate+'T00:00:00').toLocaleDateString('en-IN',{month:'short'}) : ''}</p>
+                </div>
+                <div><p style={{ fontWeight: 700, fontSize: '13px' }}>Week {s.week}: {s.title}</p><p style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{s.description}</p></div>
+              </div>
+            ))}
+
+            {/* Custom events */}
+            {customEvents.length === 0 && schedule.filter(s => s.appointmentDate).length === 0 && (
+              <p style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '24px 0' }}>No events yet. Add them from Profile → Calendar.</p>
+            )}
+            {customEvents.sort((a,b) => a.date.localeCompare(b.date)).map(ev => (
+              <div key={ev.id} style={{ display: 'flex', gap: '12px', padding: '12px', background: 'var(--bg)', borderRadius: '12px', marginBottom: '8px', alignItems: 'center', borderLeft: `4px solid ${ev.color}` }}>
+                <div style={{ textAlign: 'center', minWidth: '44px', background: ev.color, borderRadius: '8px', padding: '4px' }}>
+                  <p style={{ color: 'white', fontSize: '11px', fontWeight: 700 }}>{ev.date.split('-')[2]}</p>
+                  <p style={{ color: 'white', fontSize: '9px' }}>{new Date(ev.date+'T00:00:00').toLocaleDateString('en-IN',{month:'short'})}</p>
+                </div>
+                <div style={{ flex: 1 }}>
+                  <p style={{ fontWeight: 700, fontSize: '13px' }}>{ev.title}</p>
+                  {ev.note && <p style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{ev.note}</p>}
+                </div>
+                <button onClick={() => setEditingEvent({...ev})} style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer' }}>✏️</button>
+                <button onClick={() => { const u = customEvents.filter(e => e.id !== ev.id); setCustomEvents(u); saveEvents(u); }} style={{ background: 'none', border: 'none', fontSize: '18px', cursor: 'pointer' }}>🗑️</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

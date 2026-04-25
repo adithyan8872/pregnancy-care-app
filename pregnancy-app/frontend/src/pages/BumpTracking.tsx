@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { useAppContext } from '../context/AppContext';
 
 interface BumpPhoto { date: string; url: string; }
 
@@ -21,6 +22,7 @@ function getWeekDays() {
 interface Props { onBack: () => void; }
 
 export const BumpTracking: React.FC<Props> = ({ onBack }) => {
+  const { t } = useAppContext();
   const [photos, setPhotos] = useState<BumpPhoto[]>(() => {
     try { return JSON.parse(localStorage.getItem('bumpPhotos') || '[]'); } catch { return []; }
   });
@@ -58,14 +60,14 @@ export const BumpTracking: React.FC<Props> = ({ onBack }) => {
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '16px 16px 8px' }}>
           <button onClick={() => setView('main')} style={{ background: 'none', border: 'none', fontSize: '22px', cursor: 'pointer', color: '#333' }}>←</button>
-          <span style={{ fontWeight: 800, fontSize: '18px' }}>Baby Bump Timeline</span>
+          <span style={{ fontWeight: 800, fontSize: '18px' }}>{t('babyBumpTimeline')}</span>
         </div>
 
         <div style={{ padding: '0 16px' }}>
           {photos.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '80px 20px', color: '#aaa' }}>
               <PregnantSVG size={100} />
-              <p style={{ marginTop: '16px', fontSize: '15px' }}>No photos yet. Start adding your bump photos!</p>
+              <p style={{ marginTop: '16px', fontSize: '15px' }}>{t('noPhotos')}</p>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', marginTop: '8px' }}>
