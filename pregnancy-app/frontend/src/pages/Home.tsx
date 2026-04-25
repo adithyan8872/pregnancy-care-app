@@ -1,0 +1,432 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { useAppContext } from '../context/AppContext';
+import { getBabySize, computeWeeksPregnant, daysUntilDue } from '../utils/pregnancy';
+import { AIChatBot } from '../components/AIChatBot';
+import api from '../utils/api';
+import { ScheduleItem } from '../types';
+import { WeeklyDetail } from './WeeklyDetail';
+import { BumpTracking } from './BumpTracking';
+import { MamaChat } from '../components/MamaChat';
+
+// ─── Constants ────────────────────────────────────────────────────────────────
+
+const BABY_IMAGES: Record<number, string> = {
+  4:  'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=120&h=120&fit=crop',
+  8:  'https://images.unsplash.com/photo-1587049352846-4a222e784d38?w=120&h=120&fit=crop',
+  12: 'https://images.unsplash.com/photo-1566004100631-35d015d6a491?w=120&h=120&fit=crop',
+  16: 'https://images.unsplash.com/photo-1519689680058-324335c77eba?w=120&h=120&fit=crop',
+  20: 'https://images.unsplash.com/photo-1490818387583-1baba5e638af?w=120&h=120&fit=crop',
+  24: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=120&h=120&fit=crop',
+  28: 'https://images.unsplash.com/photo-1568702846914-96b305d2aaeb?w=120&h=120&fit=crop',
+  32: 'https://images.unsplash.com/photo-1550258987-190a2d41a8ba?w=120&h=120&fit=crop',
+  36: 'https://images.unsplash.com/photo-1571771894821-ce9b6c11b08e?w=120&h=120&fit=crop',
+  40: 'https://images.unsplash.com/photo-1555252333-9f8e92e65df9?w=120&h=120&fit=crop',
+};
+
+function getBabyImage(weeks: number): string {
+  let closest = 4;
+  for (const w of Object.keys(BABY_IMAGES).map(Number)) {
+    if (weeks >= w) closest = w;
+  }
+  return BABY_IMAGES[closest];
+}
+
+const HELPFUL_READS = [
+  { id: 1, title: 'Depression During Pregnancy', image: 'https://images.unsplash.com/photo-1493836512294-502baa1986e2?w=400&h=220&fit=crop', article: `Perinatal depression affects 1 in 5 pregnant women. It's not a sign of weakness — it's a medical condition that needs care.\n\nSymptoms include persistent sadness, loss of interest, fatigue, and difficulty bonding with your baby. Hormonal changes, stress, and lack of support can all contribute.\n\nWhat helps:\n• Talk to your ASHA worker or doctor\n• Join a support group\n• Practice gentle yoga and breathing\n• Eat iron-rich foods — low iron worsens mood\n• Ask family for help with daily tasks\n\nRemember: seeking help is the bravest thing you can do for yourself and your baby.` },
+  { id: 2, title: 'Hair Care During Pregnancy', image: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=400&h=220&fit=crop', article: `Many women notice hair changes during pregnancy — some experience thicker, shinier hair while others face increased shedding.\n\nSafe tips:\n• Use mild, sulfate-free shampoos\n• Avoid chemical treatments in the first trimester\n• Massage scalp with coconut or sesame oil weekly\n• Eat protein-rich foods: eggs, dal, paneer\n• Stay hydrated — dehydration affects hair health\n\nPostpartum hair loss is normal and usually resolves within 6 months.` },
+  { id: 3, title: 'Nutrition Guide for Pregnancy', image: 'https://images.unsplash.com/photo-1512621776951-a57141f2eefd?w=400&h=220&fit=crop', article: `Good nutrition is the foundation of a healthy pregnancy.\n\nKey nutrients:\n• Iron: Ragi, spinach, jaggery, dates, drumstick leaves\n• Calcium: Milk, curd, sesame seeds, ragi\n• Folate: Green leafy vegetables, dal, citrus fruits\n• Protein: Dal, eggs, paneer, chicken, fish\n\nMeal tips:\n• Eat 5-6 small meals instead of 3 large ones\n• Pair iron-rich foods with Vitamin C (lemon juice)\n• Drink 8-10 glasses of water daily` },
+  { id: 4, title: 'Safe Exercise in Pregnancy', image: 'https://images.unsplash.com/photo-1518611012118-696072aa579a?w=400&h=220&fit=crop', article: `Exercise during pregnancy is safe and beneficial for most women.\n\nSafe exercises by trimester:\n\nTrimester 1: Walking 20-30 min, prenatal yoga, Kegel exercises\nTrimester 2: Swimming, stationary cycling, prenatal Pilates\nTrimester 3: Walking 15 min, gentle stretching, breathing exercises\n\nAvoid: Contact sports, exercises lying flat on back after 20 weeks\n\nAlways consult your doctor before starting any exercise program.` },
+];
+
+const EXPLORE_CARDS = [
+  { id: 1, title: 'Smoking Risks in Pregnancy', image: 'https://images.unsplash.com/photo-1584308666744-24d5c474f2ae?w=300&h=180&fit=crop', tag: 'Safety' },
+  { id: 2, title: 'First-Time Mom Tips', image: 'https://images.unsplash.com/photo-1555252333-9f8e92e65df9?w=300&h=180&fit=crop', tag: 'Tips' },
+  { id: 3, title: 'Breastfeeding Basics', image: 'https://images.unsplash.com/photo-1491013516836-7db643ee125a?w=300&h=180&fit=crop', tag: 'Newborn' },
+  { id: 4, title: 'Managing Morning Sickness', image: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?w=300&h=180&fit=crop', tag: 'Wellness' },
+];
+
+const BADGE_MILESTONES = [
+  { days: 3,  label: 'Beginner',     emoji: '🌱' },
+  { days: 7,  label: 'Strong Mom',   emoji: '💪' },
+  { days: 14, label: 'Healthy Hero', emoji: '🌟' },
+  { days: 30, label: 'Super Mom',    emoji: '👑' },
+];
+
+const DEFAULT_SCHEDULE_FALLBACK: ScheduleItem[] = [
+  { id: 'f1', profileId: '', week: 8,  title: '1st Antenatal Visit',  description: 'Blood tests, BP, weight, start supplements', completed: false },
+  { id: 'f2', profileId: '', week: 12, title: 'First Trimester Scan', description: 'Nuchal translucency', completed: false },
+  { id: 'f3', profileId: '', week: 16, title: '2nd Antenatal Visit',  description: 'FHR, fundal height', completed: false },
+  { id: 'f4', profileId: '', week: 20, title: 'Anatomy Scan',         description: 'Anomaly scan', completed: false },
+];
+
+// ─── Streak Ring ──────────────────────────────────────────────────────────────
+
+const StreakRing: React.FC<{ streak: number; max?: number }> = ({ streak, max = 10 }) => {
+  const r = 36, cx = 44, cy = 44, stroke = 7;
+  const circumference = 2 * Math.PI * r;
+  const progress = Math.min(streak / max, 1);
+  const [animated, setAnimated] = useState(0);
+
+  useEffect(() => {
+    const t = setTimeout(() => setAnimated(progress), 100);
+    return () => clearTimeout(t);
+  }, [progress]);
+
+  return (
+    <div className="streak-ring" style={{ width: 88, height: 88 }}>
+      <svg width="88" height="88" viewBox="0 0 88 88">
+        <circle cx={cx} cy={cy} r={r} fill="none" stroke="#FCE4EC" strokeWidth={stroke} />
+        <circle
+          cx={cx} cy={cy} r={r} fill="none"
+          stroke="url(#streakGrad)" strokeWidth={stroke}
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - animated)}
+          strokeLinecap="round"
+          style={{ transition: 'stroke-dashoffset 1s ease-out' }}
+        />
+        <defs>
+          <linearGradient id="streakGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" stopColor="var(--pink)" />
+            <stop offset="100%" stopColor="var(--lavender)" />
+          </linearGradient>
+        </defs>
+      </svg>
+      <div className="ring-label">
+        <span className="animate-pulse" style={{ fontSize: '22px', lineHeight: 1 }}>🔥</span>
+        <span style={{ fontSize: '13px', fontWeight: 800, color: 'var(--pink-dark)', lineHeight: 1 }}>{streak}</span>
+      </div>
+    </div>
+  );
+};
+
+// ─── Main Component ───────────────────────────────────────────────────────────
+
+type SubPage = 'home' | 'bump' | 'weekly';
+
+export const Home: React.FC = () => {
+  const { profile, profileId, setActiveTab } = useAppContext();
+  const [showChat, setShowChat] = useState(false);
+  const [showMamaChat, setShowMamaChat] = useState(false);
+  const [schedule, setSchedule] = useState<ScheduleItem[]>([]);
+  const [customEvents, setCustomEvents] = useState<{id:string;title:string;date:string;note:string;color:string}[]>(() => {
+    try { return JSON.parse(localStorage.getItem('customEvents') || '[]'); } catch { return []; }
+  });
+  const [selectedRead, setSelectedRead] = useState<typeof HELPFUL_READS[0] | null>(null);
+  const [subPage, setSubPage] = useState<SubPage>('home');
+  const [streak, setStreak] = useState(0);
+  const [badgeBounce, setBadgeBounce] = useState(false);
+  const sliderRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (profileId) {
+      api.get(`/schedule/${profileId}`)
+        .then(res => setSchedule(res.data))
+        .catch(() => setSchedule(DEFAULT_SCHEDULE_FALLBACK));
+      api.get(`/streak/${profileId}`).then(res => {
+        setStreak(res.data.streak ?? 0);
+      }).catch(() => setStreak(3));
+    }
+  }, [profileId]);
+
+  useEffect(() => {
+    if (streak > 0) {
+      setBadgeBounce(true);
+      const t = setTimeout(() => setBadgeBounce(false), 700);
+      return () => clearTimeout(t);
+    }
+  }, [streak]);
+
+  // Fallback profile so UI always renders even if backend lost data (in-memory store restart)
+  const activeProfile = profile ?? {
+    id: '', profileId, name: 'Mom', age: 25, bloodGroup: 'O+',
+    lmpDate: new Date(Date.now() - 70 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    dueDate: new Date(Date.now() + 210 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+    gravida: 1, para: 0, language: 'en', ashaName: '', ashaPhone: '',
+    createdAt: '', updatedAt: '',
+  };
+
+  const weeks = computeWeeksPregnant(activeProfile.lmpDate);
+
+  if (subPage === 'bump') return <BumpTracking onBack={() => setSubPage('home')} />;
+  if (subPage === 'weekly') return <WeeklyDetail weeks={weeks} onBack={() => setSubPage('home')} />;
+  const daysLeft = daysUntilDue(activeProfile.dueDate);
+  const baby = getBabySize(weeks);
+  const babyImg = getBabyImage(weeks);
+  const trimester = weeks < 13 ? 1 : weeks < 27 ? 2 : 3;
+
+  const tips = [
+    "Eat ragi (finger millet) daily — it has 3x more calcium than milk! 🥛",
+    "Drink at least 8-10 glasses of water today 💧",
+    "Take your iron tablet after meals with lemon juice for better absorption 🍋",
+    "Walk 20-30 minutes today. Gentle exercise reduces labor pain 🚶‍♀️",
+    "Eat a handful of dates — they're rich in iron 🌴",
+    "Sleep on your left side to improve blood flow to your baby 😴",
+    "Drumstick leaves (moringa) are a superfood — add them to dal 🌿",
+    "Feel your baby's movements today — 10 kicks in 2 hours is a good sign 👶",
+    "Jaggery + sesame seeds = powerful iron combo 🍬",
+    "Attend your ASHA worker's visit 👩‍⚕️",
+  ];
+  const dailyTip = tips[new Date().getDay() % tips.length];
+  const upcomingTasks = schedule.filter(s => !s.completed).slice(0, 2);
+  const trimesterColors = ['#f0c0d0ff', '#E8F5E9', '#E3F2FD'];
+  const trimesterBg = trimesterColors[trimester - 1];
+
+  // Streak badge
+  const earnedBadge = [...BADGE_MILESTONES].reverse().find(b => streak >= b.days);
+  const streakMsg = streak >= 7 ? 'Great job! 🎉' : 'Keep going! 💪';
+
+  // Dashboard slider cards data
+  const sliderCards = [
+    {
+      id: 'weekly',
+      render: () => (
+        <div
+          className="card card-hover"
+          style={{ minWidth: '260px', background: 'linear-gradient(135deg, #FCE4EC, #F3E5F5)', padding: '20px', borderRadius: '20px', display: 'flex', flexDirection: 'column', gap: '8px' }}
+          onClick={() => setSubPage('weekly')}
+        >
+          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--pink-dark)', letterSpacing: '1px' }}>WEEKLY UPDATE</span>
+          <div style={{ fontFamily: 'DM Serif Display, serif', fontSize: '52px', color: 'var(--pink-dark)', lineHeight: 1 }}>{weeks}</div>
+          <div style={{ fontWeight: 800, fontSize: '13px', color: 'var(--text-muted)' }}>WEEKS</div>
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '4px' }}>Your weekly update</p>
+          <button className="btn btn-primary" style={{ marginTop: '8px', padding: '8px 20px', fontSize: '13px' }}>Open →</button>
+        </div>
+      ),
+    },
+    {
+      id: 'growth',
+      render: () => (
+        <div
+          className="card card-hover"
+          style={{ minWidth: '260px', background: `linear-gradient(135deg, ${trimesterBg}, var(--lavender-light))`, padding: '20px', borderRadius: '20px' }}
+          onClick={() => {}}
+        >
+          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--pink-dark)', letterSpacing: '1px' }}>BABY GROWTH</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '10px' }}>
+            <div style={{ position: 'relative' }}>
+              <img src={babyImg} alt={baby.name} style={{ width: '72px', height: '72px', borderRadius: '50%', objectFit: 'cover', border: '3px solid white', boxShadow: '0 4px 12px rgba(0,0,0,0.15)' }} onError={e => { (e.target as HTMLImageElement).style.display = 'none'; }} />
+              <div style={{ position: 'absolute', bottom: -4, right: -4, fontSize: '22px' }}>{baby.emoji}</div>
+            </div>
+            <div>
+              <div style={{ display: 'flex', gap: '6px', marginBottom: '4px' }}>
+                <span style={{ backgroundColor: 'var(--pink)', color: 'white', fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '10px' }}>Week {weeks}</span>
+                <span style={{ backgroundColor: 'var(--teal)', color: 'white', fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '10px' }}>T{trimester}</span>
+              </div>
+              <p style={{ fontWeight: 800, fontSize: '14px', color: 'var(--pink-dark)' }}>Size of a {baby.name}</p>
+              <p style={{ color: 'var(--text-muted)', fontSize: '12px' }}>{daysLeft} days to go</p>
+            </div>
+          </div>
+          <div style={{ marginTop: '12px', height: '5px', backgroundColor: 'rgba(255,255,255,0.5)', borderRadius: '3px', overflow: 'hidden' }}>
+            <div style={{ width: `${Math.min(100, (weeks / 40) * 100)}%`, height: '100%', background: 'linear-gradient(90deg, var(--pink), var(--lavender))', borderRadius: '3px', transition: 'width 1s ease-out' }} />
+          </div>
+          <p style={{ fontSize: '10px', color: 'var(--text-muted)', marginTop: '4px', textAlign: 'right' }}>{weeks}/40 weeks</p>
+        </div>
+      ),
+    },
+    {
+      id: 'streak',
+      render: () => (
+        <div
+          className="card"
+          style={{ minWidth: '260px', background: 'linear-gradient(135deg, #FFF8E1, #FFF3E0)', padding: '20px', borderRadius: '20px' }}
+        >
+          <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--amber)', letterSpacing: '1px' }}>DAILY STREAK</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginTop: '10px' }}>
+            <StreakRing streak={streak} max={10} />
+            <div>
+              <p style={{ fontWeight: 800, fontSize: '16px', color: 'var(--text)' }}>{streakMsg}</p>
+              <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>{streak} day streak</p>
+              {earnedBadge && (
+                <div className={badgeBounce ? 'animate-bounce' : ''} style={{ marginTop: '8px', display: 'inline-flex', alignItems: 'center', gap: '4px', backgroundColor: 'var(--amber)', color: 'white', padding: '3px 10px', borderRadius: '12px', fontSize: '12px', fontWeight: 700 }}>
+                  {earnedBadge.emoji} {earnedBadge.label}
+                </div>
+              )}
+            </div>
+          </div>
+          <div style={{ marginTop: '12px', display: 'flex', gap: '6px' }}>
+            {BADGE_MILESTONES.map(b => (
+              <div key={b.days} style={{ flex: 1, textAlign: 'center', opacity: streak >= b.days ? 1 : 0.3, transition: 'opacity 0.3s' }}>
+                <div style={{ fontSize: '18px' }}>{b.emoji}</div>
+                <div style={{ fontSize: '9px', fontWeight: 700, color: 'var(--text-muted)' }}>{b.days}d</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ),
+    },
+  ];
+
+  return (
+    <div className="p-4" style={{ paddingBottom: '100px' }}>
+      {showChat && <AIChatBot onClose={() => setShowChat(false)} />}
+      {showMamaChat && <MamaChat onClose={() => setShowMamaChat(false)} />}
+
+      {/* Article Modal */}
+      {selectedRead && (
+        <div className="animate-fade" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.6)', zIndex: 2000, display: 'flex', alignItems: 'flex-end' }} onClick={() => setSelectedRead(null)}>
+          <div className="animate-fade-slide" style={{ backgroundColor: 'var(--white)', borderRadius: '24px 24px 0 0', width: '100%', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
+            <img src={selectedRead.image} alt={selectedRead.title} style={{ width: '100%', height: '200px', objectFit: 'cover', borderRadius: '24px 24px 0 0' }} />
+            <div style={{ padding: '20px' }}>
+              <h2 style={{ marginBottom: '16px', color: 'var(--pink-dark)' }}>{selectedRead.title}</h2>
+              <p style={{ lineHeight: 1.8, whiteSpace: 'pre-line', color: 'var(--text)', fontSize: '15px' }}>{selectedRead.article}</p>
+              <button className="btn btn-primary w-full" style={{ marginTop: '24px' }} onClick={() => setSelectedRead(null)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Header */}
+      <div className="flex justify-between items-center mb-6">
+        <h1 className="hero-heading" style={{ fontSize: '28px' }}>Hello, {activeProfile.name} 👋</h1>
+        <div style={{ backgroundColor: 'var(--teal-light)', color: 'var(--teal)', padding: '4px 12px', borderRadius: '20px', fontWeight: 700, fontSize: '14px' }}>
+          T{trimester}
+        </div>
+      </div>
+
+      {/* ── Horizontal Dashboard Slider ── */}
+      <div
+        ref={sliderRef}
+        className="scroll-x mb-6"
+        style={{ paddingLeft: '2px', paddingRight: '16px' }}
+      >
+        {sliderCards.map(c => (
+          <div key={c.id}>{c.render()}</div>
+        ))}
+      </div>
+
+      {/* Quick Actions */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '24px' }}>
+        <div className="card card-hover text-center" onClick={() => setActiveTab('tracker')} style={{ cursor: 'pointer', padding: '16px' }}>
+          <div style={{ fontSize: '28px', marginBottom: '6px' }}>👶</div>
+          <p style={{ fontWeight: 700, fontSize: '13px' }}>Kick Counter</p>
+        </div>
+        <div className="card card-hover text-center" onClick={() => setActiveTab('tracker')} style={{ cursor: 'pointer', padding: '16px' }}>
+          <div style={{ fontSize: '28px', marginBottom: '6px' }}>⏱️</div>
+          <p style={{ fontWeight: 700, fontSize: '13px' }}>Contraction Timer</p>
+        </div>
+        <div className="card card-hover text-center" onClick={() => setActiveTab('tracker')} style={{ cursor: 'pointer', padding: '16px' }}>
+          <div style={{ fontSize: '28px', marginBottom: '6px' }}>⚖️</div>
+          <p style={{ fontWeight: 700, fontSize: '13px' }}>BMI Tracker</p>
+        </div>
+        <div className="card card-hover text-center" onClick={() => setShowMamaChat(true)} style={{ cursor: 'pointer', backgroundColor: 'var(--lavender-light)', padding: '16px' }}>
+          <div style={{ fontSize: '28px', marginBottom: '6px' }}>🤖</div>
+          <p style={{ fontWeight: 700, fontSize: '13px', color: 'var(--lavender)' }}>AI ChatBot</p>
+        </div>
+      </div>
+
+      {/* Daily Tip */}
+      <div className="card mb-6" style={{ background: 'linear-gradient(135deg, var(--pink), var(--lavender))', color: 'white' }}>
+        <h3 className="mb-2" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>💡 Today's Tip</h3>
+        <p style={{ fontSize: '14px', lineHeight: 1.6 }}>{dailyTip}</p>
+      </div>
+
+      {/* Helpful Reads */}
+      <div className="flex justify-between items-center mb-3">
+        <h3 style={{ fontSize: '18px', fontWeight: 800 }}>📚 Helpful Reads</h3>
+      </div>
+      <div className="scroll-x mb-6">
+        {HELPFUL_READS.map(read => (
+          <div
+            key={read.id}
+            onClick={() => setSelectedRead(read)}
+            style={{ minWidth: '200px', borderRadius: '16px', overflow: 'hidden', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', cursor: 'pointer', transition: 'transform 0.2s', flexShrink: 0 }}
+            onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.03)')}
+            onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}
+          >
+            <div style={{ position: 'relative' }}>
+              <img src={read.image} alt={read.title} style={{ width: '200px', height: '130px', objectFit: 'cover', display: 'block' }} />
+              <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'linear-gradient(transparent, rgba(0,0,0,0.7))', padding: '20px 10px 10px' }}>
+                <p style={{ color: 'white', fontWeight: 700, fontSize: '13px', lineHeight: 1.3 }}>{read.title}</p>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Explore */}
+      <div className="flex justify-between items-center mb-3">
+        <h3 style={{ fontSize: '18px', fontWeight: 800 }}>🔍 Explore</h3>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '24px' }}>
+        {EXPLORE_CARDS.map(card => (
+          <div key={card.id} style={{ borderRadius: '16px', overflow: 'hidden', boxShadow: '0 4px 12px rgba(0,0,0,0.1)', cursor: 'pointer', transition: 'transform 0.2s' }} onMouseEnter={e => (e.currentTarget.style.transform = 'scale(1.03)')} onMouseLeave={e => (e.currentTarget.style.transform = 'scale(1)')}>
+            <div style={{ position: 'relative' }}>
+              <img src={card.image} alt={card.title} style={{ width: '100%', height: '110px', objectFit: 'cover', display: 'block' }} />
+              <div style={{ position: 'absolute', top: '8px', left: '8px', backgroundColor: 'var(--pink)', color: 'white', fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '10px' }}>{card.tag}</div>
+              <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, background: 'linear-gradient(transparent, rgba(0,0,0,0.65))', padding: '16px 8px 8px' }}>
+                <p style={{ color: 'white', fontWeight: 700, fontSize: '12px', lineHeight: 1.3 }}>{card.title}</p>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* ── Baby Bump Card (below Explore) ── */}
+      <div
+        className="card-hover mb-6"
+        onClick={() => setSubPage('bump')}
+        style={{ background: '#D8EDD4', borderRadius: '20px', padding: '20px', display: 'flex', alignItems: 'center', gap: '16px', cursor: 'pointer', overflow: 'hidden' }}
+      >
+        <div style={{ flex: 1 }}>
+          <p style={{ fontWeight: 800, fontSize: '17px', color: '#2D4A2D', marginBottom: '8px' }}>Baby bump</p>
+          <p style={{ fontSize: '13px', color: '#4A6741', lineHeight: 1.5, marginBottom: '16px' }}>Follow your beautiful bump progress throughout pregnancy</p>
+          <button style={{ background: '#E07070', color: 'white', border: 'none', borderRadius: '50px', padding: '10px 22px', fontWeight: 700, fontSize: '14px', cursor: 'pointer', fontFamily: 'Nunito, sans-serif' }}>Start Tracking</button>
+        </div>
+        <div style={{ flexShrink: 0, width: '130px', height: '130px', position: 'relative' }}>
+          <svg width="130" height="130" viewBox="0 0 130 130">
+            {['#F5E6D3','#E8D5C4','#F0DDD0','#E5D0C0','#F5E6D3','#E8D5C4','#F0DDD0','#E5D0C0'].map((color, i) => {
+              const a = (i * 45) * Math.PI / 180, na = ((i+1)*45) * Math.PI / 180;
+              const r1=38,r2=62,cx=65,cy=65;
+              const x1=cx+r1*Math.cos(a-Math.PI/2),y1=cy+r1*Math.sin(a-Math.PI/2);
+              const x2=cx+r2*Math.cos(a-Math.PI/2),y2=cy+r2*Math.sin(a-Math.PI/2);
+              const x3=cx+r2*Math.cos(na-Math.PI/2),y3=cy+r2*Math.sin(na-Math.PI/2);
+              const x4=cx+r1*Math.cos(na-Math.PI/2),y4=cy+r1*Math.sin(na-Math.PI/2);
+              return <path key={i} d={`M${x1} ${y1}L${x2} ${y2}A${r2} ${r2} 0 0 1 ${x3} ${y3}L${x4} ${y4}A${r1} ${r1} 0 0 0 ${x1} ${y1}Z`} fill={color} stroke="#D8EDD4" strokeWidth="2"/>;
+            })}
+            {['🤰','🌱','💛','🌸','🤱','⭐','🌿','💕'].map((e,i)=>{
+              const ma=((i*45)+22.5)*Math.PI/180-Math.PI/2;
+              return <text key={i} x={65+50*Math.cos(ma)} y={65+50*Math.sin(ma)} textAnchor="middle" dominantBaseline="middle" fontSize="13">{e}</text>;
+            })}
+            <circle cx="65" cy="65" r="37" fill="#D8EDD4"/>
+            <circle cx="65" cy="65" r="34" fill="white"/>
+            <text x="65" y="60" textAnchor="middle" dominantBaseline="middle" fontSize="18">❤️</text>
+            <text x="72" y="72" textAnchor="middle" dominantBaseline="middle" fontSize="12">🩷</text>
+          </svg>
+        </div>
+      </div>
+
+      {/* Upcoming Schedule */}
+      <div className="flex justify-between items-center mb-3">
+        <h3 style={{ fontSize: '18px', fontWeight: 800 }}>📅 Upcoming</h3>
+        <button className="btn" style={{ padding: '4px 12px', fontSize: '12px', backgroundColor: 'var(--pink-light)', color: 'var(--pink-dark)' }} onClick={() => setActiveTab('profile')}>View All</button>
+      </div>
+      <div className="flex flex-col gap-3">
+        {upcomingTasks.map(task => (
+          <div key={task.id} className="card flex items-center" style={{ padding: '12px' }}>
+            <div style={{ width: '40px', height: '40px', borderRadius: '20px', backgroundColor: 'var(--pink-light)', color: 'var(--pink-dark)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 700, marginRight: '12px', flexShrink: 0 }}>
+              W{task.week}
+            </div>
+            <div>
+              <p style={{ fontWeight: 700, fontSize: '14px' }}>{task.title}</p>
+              <p className="text-muted" style={{ fontSize: '12px' }}>{task.description}</p>
+            </div>
+          </div>
+        ))}
+        {customEvents.filter(e => e.date >= new Date().toISOString().split('T')[0]).slice(0,2).map(ev => (
+          <div key={ev.id} className="card flex items-center" style={{ padding: '12px', borderLeft: `4px solid ${ev.color}` }}>
+            <div style={{ width: '40px', height: '40px', borderRadius: '20px', backgroundColor: ev.color + '22', color: ev.color, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px', marginRight: '12px', flexShrink: 0 }}>
+              📌
+            </div>
+            <div>
+              <p style={{ fontWeight: 700, fontSize: '14px' }}>{ev.title}</p>
+              <p className="text-muted" style={{ fontSize: '12px' }}>{new Date(ev.date + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}{ev.note ? ` · ${ev.note}` : ''}</p>
+            </div>
+          </div>
+        ))}
+        {upcomingTasks.length === 0 && customEvents.filter(e => e.date >= new Date().toISOString().split('T')[0]).length === 0 && (
+          <p className="text-muted">All caught up! 🎉</p>
+        )}
+      </div>
+    </div>
+  );
+};

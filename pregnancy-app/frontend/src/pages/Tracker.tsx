@@ -1,0 +1,370 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { useAppContext } from '../context/AppContext';
+import api from '../utils/api';
+import { KickEntry, ContractionEntry, BmiEntry } from '../types';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { computeDueDate, computeWeeksPregnant, daysUntilDue } from '../utils/pregnancy';
+
+export const Tracker: React.FC = () => {
+  const { profileId, profile } = useAppContext();
+  const [subTab, setSubTab] = useState<'kick' | 'contraction' | 'bmi' | 'due'>('kick');
+
+  return (
+    <div className="p-4" style={{ paddingBottom: '100px' }}>
+      <h1 className="mb-4 hero-heading" style={{ fontSize: '28px' }}>Trackers</h1>
+
+      <div className="flex mb-6" style={{ backgroundColor: 'var(--white)', borderRadius: '24px', padding: '4px', boxShadow: 'var(--card-shadow)' }}>
+        {(['kick', 'contraction', 'bmi', 'due'] as const).map(tab => (
+          <button
+            key={tab}
+            className="btn"
+            style={{ flex: 1, padding: '8px', fontSize: '13px', backgroundColor: subTab === tab ? 'var(--pink)' : 'transparent', color: subTab === tab ? 'white' : 'var(--text)' }}
+            onClick={() => setSubTab(tab)}
+          >
+            {tab === 'kick' ? 'Kick' : tab === 'contraction' ? 'Timer' : tab === 'bmi' ? 'BMI' : 'Due'}
+          </button>
+        ))}
+      </div>
+
+      {subTab === 'kick' && <KickCounter profileId={profileId} />}
+      {subTab === 'contraction' && <ContractionTimer profileId={profileId} />}
+      {subTab === 'bmi' && <BmiTracker profileId={profileId} profile={profile!} />}
+      {subTab === 'due' && <DueDateCalculator profile={profile!} />}
+    </div>
+  );
+};
+
+const KickCounter: React.FC<{ profileId: string }> = ({ profileId }) => {
+  const { showToast } = useAppContext();
+  const [kicks, setKicks] = useState<KickEntry[]>([]);
+  const [sessionId, setSessionId] = useState(localStorage.getItem('kickSessionId') || '');
+  const [sessionStartTime, setSessionStartTime] = useState(localStorage.getItem('kickStartTime') || '');
+
+  useEffect(() => {
+    api.get(`/kick/${profileId}`).then(res => setKicks(res.data)).catch(console.error);
+    if (!sessionId) startNewSession();
+  }, [profileId]);
+
+  const startNewSession = () => {
+    const id = Math.random().toString(36).substring(2, 9);
+    const start = new Date().toISOString();
+    setSessionId(id);
+    setSessionStartTime(start);
+    localStorage.setItem('kickSessionId', id);
+    localStorage.setItem('kickStartTime', start);
+  };
+
+  const handleTap = async () => {
+    try {
+      const res = await api.post(`/kick/${profileId}`, { sessionId });
+      setKicks([...kicks, res.data]);
+    } catch { console.error('Kick log failed'); }
+  };
+
+  const clearSession = async () => {
+    try {
+      await api.delete(`/kick/${profileId}/session/${sessionId}`);
+      setKicks(kicks.filter(k => k.sessionId !== sessionId));
+      startNewSession();
+      showToast('Session cleared', 'success');
+    } catch { console.error('Clear failed'); }
+  };
+
+  const sessionKicks = kicks.filter(k => k.sessionId === sessionId);
+  const count = sessionKicks.length;
+  let hoursElapsed = 0;
+  if (sessionStartTime) {
+    hoursElapsed = (new Date().getTime() - new Date(sessionStartTime).getTime()) / (1000 * 60 * 60);
+  }
+
+  return (
+    <div className="card text-center">
+      <h2 className="mb-4">Kick Counter 👶</h2>
+      <p className="text-muted mb-4">Goal: 10 kicks in 2 hours</p>
+
+      {hoursElapsed > 2 && count < 10 && (
+        <div style={{ backgroundColor: 'var(--amber)', color: 'white', padding: '8px', borderRadius: '8px', marginBottom: '16px', fontSize: '14px' }}>
+          ⚠️ Over 2 hours. If you haven't felt 10 kicks, consult your doctor.
+        </div>
+      )}
+
+      <button
+        onClick={handleTap}
+        style={{
+          width: '200px', height: '200px', borderRadius: '100px',
+          background: 'linear-gradient(135deg, var(--pink), var(--lavender))',
+          color: 'white', fontSize: '24px', fontWeight: 800, border: 'none',
+          boxShadow: '0 8px 32px rgba(244,143,177,0.4)', cursor: 'pointer',
+          marginBottom: '24px', transition: 'transform 0.1s',
+        }}
+        onPointerDown={e => (e.currentTarget.style.transform = 'scale(0.95)')}
+        onPointerUp={e => (e.currentTarget.style.transform = 'scale(1)')}
+      >
+        <span style={{ fontSize: '48px', display: 'block', marginBottom: '8px' }}>{count}</span>
+        TAP TO RECORD
+      </button>
+
+      <div style={{ height: '8px', backgroundColor: 'var(--pink-light)', borderRadius: '4px', marginBottom: '24px', overflow: 'hidden' }}>
+        <div style={{ width: `${Math.min(100, (count / 10) * 100)}%`, height: '100%', backgroundColor: 'var(--pink)', transition: 'width 0.3s' }} />
+      </div>
+
+      <div className="flex justify-between mb-4">
+        <button className="btn btn-outline" onClick={startNewSession}>New Session</button>
+        <button className="btn btn-outline" style={{ borderColor: 'var(--text-muted)', color: 'var(--text-muted)' }} onClick={clearSession}>Clear</button>
+      </div>
+
+      {sessionKicks.length > 0 && (
+        <table style={{ width: '100%', textAlign: 'left', fontSize: '14px' }}>
+          <thead><tr><th style={{ paddingBottom: '8px' }}>#</th><th>Time</th></tr></thead>
+          <tbody>
+            {sessionKicks.map((k, i) => (
+              <tr key={k.id} style={{ borderTop: '1px solid #eee' }}>
+                <td style={{ padding: '8px 0' }}>{i + 1}</td>
+                <td>{new Date(k.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+};
+
+const ContractionTimer: React.FC<{ profileId: string }> = ({ profileId }) => {
+  const { showToast } = useAppContext();
+  const [contractions, setContractions] = useState<ContractionEntry[]>([]);
+  const [isActive, setIsActive] = useState(false);
+  const [startTime, setStartTime] = useState<number | null>(null);
+  const [now, setNow] = useState<number>(0);
+  const [sessionId] = useState(() => localStorage.getItem('contractionSessionId') || Math.random().toString(36).substring(2, 9));
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  useEffect(() => {
+    localStorage.setItem('contractionSessionId', sessionId);
+    api.get(`/contraction/${profileId}`).then(res => setContractions(res.data)).catch(console.error);
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [profileId, sessionId]);
+
+  const toggleTimer = async () => {
+    if (isActive && startTime) {
+      setIsActive(false);
+      if (timerRef.current) clearInterval(timerRef.current);
+      const endTime = Date.now();
+      const duration = Math.floor((endTime - startTime) / 1000);
+      const sessionEntries = contractions.filter(c => c.sessionId === sessionId);
+      let interval = 0;
+      if (sessionEntries.length > 0) {
+        const lastEntry = sessionEntries[sessionEntries.length - 1];
+        interval = Math.floor((startTime - new Date(lastEntry.startTime).getTime()) / 1000);
+      }
+      try {
+        const res = await api.post(`/contraction/${profileId}`, {
+          sessionId, startTime: new Date(startTime).toISOString(),
+          endTime: new Date(endTime).toISOString(), duration, interval,
+        });
+        setContractions([...contractions, res.data]);
+        showToast(`Contraction logged: ${Math.floor(duration / 60)}m ${duration % 60}s`, 'success');
+      } catch { console.error('Contraction log failed'); }
+      setStartTime(null);
+    } else {
+      setIsActive(true);
+      setStartTime(Date.now());
+      setNow(Date.now());
+      timerRef.current = setInterval(() => setNow(Date.now()), 1000);
+    }
+  };
+
+  const clearSession = async () => {
+    try {
+      await api.delete(`/contraction/${profileId}/session/${sessionId}`);
+      setContractions(contractions.filter(c => c.sessionId !== sessionId));
+      showToast('Session cleared', 'success');
+    } catch { console.error('Clear failed'); }
+  };
+
+  const sessionEntries = contractions.filter(c => c.sessionId === sessionId);
+  const currentDuration = isActive && startTime ? Math.floor((now - startTime) / 1000) : 0;
+
+  let statusCard = null;
+  if (sessionEntries.length >= 2) {
+    const avgInterval = sessionEntries.slice(-2).reduce((sum, c) => sum + c.interval, 0) / 2 / 60;
+    if (avgInterval < 5 && avgInterval > 0) statusCard = { color: 'var(--red)', text: '🚨 Go to hospital NOW!' };
+    else if (avgInterval < 10) statusCard = { color: 'var(--amber)', text: '⚠️ Active labor, prepare to leave' };
+    else statusCard = { color: 'var(--green)', text: '✅ Early labor, stay home' };
+  }
+
+  return (
+    <div className="card text-center" style={{ boxShadow: isActive ? '0 0 20px rgba(239, 83, 80, 0.4)' : 'var(--card-shadow)', transition: 'box-shadow 0.3s' }}>
+      <h2 className="mb-4">Contraction Timer ⏱️</h2>
+
+      {statusCard && (
+        <div style={{ backgroundColor: statusCard.color, color: 'white', padding: '12px', borderRadius: '8px', marginBottom: '24px', fontWeight: 700 }}>
+          {statusCard.text}
+        </div>
+      )}
+
+      <div style={{ fontSize: '48px', fontWeight: 800, color: isActive ? 'var(--red)' : 'var(--text)', marginBottom: '24px' }}>
+        {Math.floor(currentDuration / 60).toString().padStart(2, '0')}:{(currentDuration % 60).toString().padStart(2, '0')}
+      </div>
+
+      <button className="btn mb-6" onClick={toggleTimer} style={{ width: '100%', padding: '16px', fontSize: '18px', backgroundColor: isActive ? 'var(--red)' : 'var(--green)', color: 'white' }}>
+        {isActive ? 'STOP CONTRACTION' : 'START CONTRACTION'}
+      </button>
+
+      {sessionEntries.length > 0 && (
+        <>
+          <div className="flex justify-between items-center mb-4">
+            <h3 style={{ fontSize: '16px' }}>Session Log</h3>
+            <button className="btn" style={{ padding: '4px 8px', fontSize: '12px', backgroundColor: '#eee' }} onClick={clearSession}>Clear</button>
+          </div>
+          <table style={{ width: '100%', textAlign: 'left', fontSize: '14px' }}>
+            <thead><tr><th>#</th><th>Duration</th><th>Interval</th></tr></thead>
+            <tbody>
+              {sessionEntries.map((c, i) => (
+                <tr key={c.id} style={{ borderTop: '1px solid #eee' }}>
+                  <td style={{ padding: '8px 0' }}>{i + 1}</td>
+                  <td>{Math.floor(c.duration / 60)}m {c.duration % 60}s</td>
+                  <td>{c.interval > 0 ? `${Math.floor(c.interval / 60)}m ${c.interval % 60}s` : '-'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+    </div>
+  );
+};
+
+const BmiTracker: React.FC<{ profileId: string; profile: any }> = ({ profileId }) => {
+  const { showToast } = useAppContext();
+  const [entries, setEntries] = useState<BmiEntry[]>([]);
+  const [weight, setWeight] = useState('');
+  const [height, setHeight] = useState('');
+
+  useEffect(() => {
+    api.get(`/bmi/${profileId}`).then(res => setEntries(res.data)).catch(console.error);
+  }, [profileId]);
+
+  const handleLog = async () => {
+    if (!weight || !height) return;
+    try {
+      const res = await api.post(`/bmi/${profileId}`, { weight: parseFloat(weight), height: parseFloat(height) });
+      setEntries([...entries, res.data]);
+      setWeight('');
+      showToast('BMI logged!', 'success');
+    } catch { showToast('Failed to log BMI', 'error'); }
+  };
+
+  const handleClear = async () => {
+    if (!confirm('Clear all BMI data?')) return;
+    // Clear locally (in-memory store doesn't have a delete endpoint, so we just clear UI)
+    setEntries([]);
+    setWeight('');
+    setHeight('');
+    showToast('BMI data cleared', 'success');
+  };
+
+  const lastEntry = entries.length > 0 ? entries[entries.length - 1] : null;
+  let recommendation = '', category = '';
+  if (lastEntry) {
+    const bmi = lastEntry.bmi;
+    if (bmi < 18.5) { category = 'Underweight'; recommendation = '12.7–18.1 kg'; }
+    else if (bmi < 25) { category = 'Normal'; recommendation = '11.3–15.9 kg'; }
+    else if (bmi < 30) { category = 'Overweight'; recommendation = '6.8–11.3 kg'; }
+    else { category = 'Obese'; recommendation = '5–9 kg'; }
+  }
+
+  const chartData = entries.slice(-10).map(e => ({
+    date: new Date(e.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
+    weight: e.weight,
+  }));
+
+  return (
+    <div>
+      <div className="card mb-6">
+        <h2 className="mb-4 text-center">BMI & Weight ⚖️</h2>
+        <div className="flex gap-4 mb-4">
+          <div style={{ flex: 1 }}>
+            <label className="text-muted" style={{ fontSize: '12px' }}>Weight (kg)</label>
+            <input type="number" className="input-field" value={weight} onChange={e => setWeight(e.target.value)} placeholder="e.g. 65" />
+          </div>
+          <div style={{ flex: 1 }}>
+            <label className="text-muted" style={{ fontSize: '12px' }}>Height (cm)</label>
+            <input type="number" className="input-field" value={height} onChange={e => setHeight(e.target.value)} placeholder="e.g. 160" />
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <button className="btn btn-primary flex-1" onClick={handleLog}>LOG WEIGHT</button>
+          <button className="btn btn-outline" onClick={handleClear} style={{ borderColor: 'var(--red)', color: 'var(--red)' }}>Clear Data</button>
+        </div>
+      </div>
+
+      {lastEntry && (
+        <div className="card mb-6 text-center" style={{ backgroundColor: 'var(--teal-light)' }}>
+          <h3 style={{ color: 'var(--teal)', fontSize: '24px' }}>BMI: {lastEntry.bmi}</h3>
+          <p style={{ fontWeight: 700 }}>{category}</p>
+          <p className="text-muted" style={{ fontSize: '14px', marginTop: '8px' }}>Recommended weight gain: {recommendation}</p>
+        </div>
+      )}
+
+      {entries.length > 0 && (
+        <div className="card mb-6">
+          <h3 className="mb-4" style={{ fontSize: '16px' }}>Weight Trend</h3>
+          <ResponsiveContainer width="100%" height={200}>
+            <LineChart data={chartData}>
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#eee" />
+              <XAxis dataKey="date" tick={{ fontSize: 12 }} />
+              <YAxis domain={['auto', 'auto']} tick={{ fontSize: 12 }} />
+              <Tooltip />
+              <Line type="monotone" dataKey="weight" stroke="var(--pink)" strokeWidth={3} dot={{ r: 4, fill: 'var(--pink)' }} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const DueDateCalculator: React.FC<{ profile: any }> = ({ profile }) => {
+  const [lmp, setLmp] = useState(profile?.lmpDate || '');
+  const dueDate = computeDueDate(lmp);
+  const weeks = computeWeeksPregnant(lmp);
+  const daysRemaining = daysUntilDue(dueDate);
+  const trimester = weeks < 13 ? 1 : weeks < 27 ? 2 : 3;
+
+  return (
+    <div className="card text-center">
+      <h2 className="mb-4">Due Date 📅</h2>
+      <div className="mb-6">
+        <label className="text-muted" style={{ display: 'block', textAlign: 'left', fontSize: '14px', marginBottom: '4px' }}>Last Menstrual Period</label>
+        <input type="date" className="input-field" value={lmp} onChange={e => setLmp(e.target.value)} />
+      </div>
+
+      {lmp && (
+        <>
+          <div style={{ backgroundColor: 'var(--pink-light)', padding: '16px', borderRadius: '16px', marginBottom: '24px' }}>
+            <p className="text-muted" style={{ fontSize: '14px' }}>Estimated Due Date</p>
+            <p style={{ fontSize: '22px', fontWeight: 800, color: 'var(--pink-dark)', margin: '8px 0' }}>
+              {new Date(dueDate).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+            </p>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '24px' }}>
+            <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '12px' }}>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Gestational Age</p>
+              <p style={{ fontSize: '18px', fontWeight: 700 }}>{weeks} Weeks</p>
+            </div>
+            <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '12px' }}>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Days Remaining</p>
+              <p style={{ fontSize: '18px', fontWeight: 700 }}>{daysRemaining}</p>
+            </div>
+            <div style={{ border: '1px solid #eee', padding: '12px', borderRadius: '12px', gridColumn: 'span 2' }}>
+              <p className="text-muted" style={{ fontSize: '12px' }}>Current Trimester</p>
+              <p style={{ fontSize: '18px', fontWeight: 700, color: 'var(--teal)' }}>Trimester {trimester}</p>
+            </div>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
