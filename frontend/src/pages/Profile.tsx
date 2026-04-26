@@ -9,13 +9,17 @@ export default function Profile() {
     lmp_date: '',
     due_date: '',
     gravida: '',
-    para: ''
+    para: '',
+    asha_worker_phone: ''
   });
 
   useEffect(() => {
     api.get('/profile').then(res => {
       if (res.data) {
-        setProfile(res.data);
+        setProfile({
+          ...res.data,
+          asha_worker_phone: res.data.asha_worker_phone || ''
+        });
       }
     }).catch(console.error);
   }, []);
@@ -80,6 +84,10 @@ export default function Profile() {
               <label className="block text-sm font-medium text-gray-700 mb-1">Para</label>
               <input type="number" name="para" value={profile.para} onChange={handleChange} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:border-pink-500" placeholder="Number of viable births" />
             </div>
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">ASHA Worker Phone (For SOS Alerts)</label>
+            <input type="tel" name="asha_worker_phone" value={profile.asha_worker_phone} onChange={handleChange} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:border-pink-500" placeholder="e.g., 9876543210" required />
           </div>
           
           <button type="submit" className="w-full bg-pink-500 text-white p-3 rounded-xl font-medium hover:bg-pink-600 transition-colors mt-4">

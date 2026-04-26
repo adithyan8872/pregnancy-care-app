@@ -29,3 +29,30 @@ export interface AmbulanceAlert {
 }
 
 export type TabId = 'home' | 'tracker' | 'health' | 'reports' | 'profile';
+
+export type AlertType = 'emergency' | 'reminder' | 'risk';
+
+export interface SmsAlertResult {
+  phone: string;
+  success: boolean;
+  rateLimited?: boolean;
+  error?: string;
+}
+
+export interface SmsAlertResponse {
+  success: boolean;
+  devMode: boolean;
+  alertId: string;
+  recipientsNotified: number;
+  totalRecipients: number;
+  results: SmsAlertResult[];
+}
+
+export interface AlertLog {
+  id: string;
+  profileId: string;
+  alertType: AlertType;
+  recipients: string[];
+  sentAt: string;
+  results: { phone: string; success: boolean; error?: string }[];
+}

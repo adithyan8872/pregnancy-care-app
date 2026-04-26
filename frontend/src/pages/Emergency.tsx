@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Phone, AlertCircle, MapPin } from 'lucide-react';
+import { Phone, AlertCircle, MapPin, BellRing } from 'lucide-react';
+import api from '../api';
 
 export default function Emergency() {
   const [location, setLocation] = useState<{lat: number, lng: number} | null>(null);
+  const [isSending, setIsSending] = useState(false);
 
   useEffect(() => {
     if (navigator.geolocation) {
@@ -18,14 +20,42 @@ export default function Emergency() {
     }
   }, []);
 
+  const handleSosAlert = async () => {
+    if (isSending) return;
+    setIsSending(true);
+    try {
+      const locationStr = location ? `Lat: ${location.lat}, Lng: ${location.lng}` : 'Location unavailable';
+      const res = await api.post('/sos', { location: locationStr });
+      if (res.data.status === 'success') {
+        alert('Alert sent successfully to your ASHA worker!');
+      }
+    } catch (error: any) {
+      if (error.response && error.response.data && error.response.data.detail) {
+        alert(`Error: ${error.response.data.detail}`);
+      } else {
+        alert('Failed to send SOS alert. Please try again or call directly.');
+      }
+    } finally {
+      setIsSending(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
-      <div className="bg-red-500 p-6 rounded-2xl text-white shadow-md">
-        <div className="flex items-center gap-3 mb-2">
-          <AlertCircle size={28} />
-          <h2 className="text-2xl font-bold">Emergency SOS</h2>
+      <div className="bg-red-500 p-6 rounded-2xl text-white shadow-md text-center">
+        <div className="flex flex-col items-center justify-center gap-3 mb-4">
+          <AlertCircle size={40} />
+          <h2 className="text-3xl font-bold">Emergency SOS</h2>
         </div>
-        <p className="opacity-90">Tap a button below to call immediately.</p>
+        <button 
+          onClick={handleSosAlert}
+          disabled={isSending}
+          className={`w-full py-4 rounded-xl font-bold text-lg flex justify-center items-center gap-2 shadow-lg transition-all ${isSending ? 'bg-red-400 cursor-not-allowed opacity-80' : 'bg-white text-red-600 hover:bg-gray-100 active:scale-95'}`}
+        >
+          <BellRing size={24} />
+          {isSending ? 'Sending Alert...' : 'SEND SOS ALERT NOW'}
+        </button>
+        <p className="opacity-90 mt-4 text-sm">Instantly notifies your ASHA worker via SMS</p>
       </div>
 
       <div className="space-y-3">

@@ -248,14 +248,38 @@ const AshaTab: React.FC<{ profileId: string }> = ({ profileId }) => {
   const [ashaPhone, setAshaPhone] = useState(profile?.ashaPhone || '');
   const [saving, setSaving] = useState(false);
 
+  // Sync local state when profile loads from context
+  useEffect(() => {
+    if (profile) {
+      setAshaName(profile.ashaName || '');
+      setAshaPhone(profile.ashaPhone || '');
+    }
+  }, [profile]);
+
   const handleSave = async () => {
+    if (!profileId) {
+      showToast('Profile not found. Please restart the app.', 'error');
+      return;
+    }
     setSaving(true);
     try {
-      const res = await api.put(`/profile/${profileId}`, { ...profile, ashaName, ashaPhone });
+      // Build the update payload — merge with cached profile so no fields are lost
+      const cached = (() => { try { return JSON.parse(localStorage.getItem('pregnancyProfile') || 'null'); } catch { return null; } })();
+      const base = profile || cached || {};
+      const res = await api.put(`/profile/${profileId}`, { ...base, ashaName, ashaPhone });
       setProfile(res.data);
-      showToast(t('saveSettings'), 'success');
-    } catch {
-      showToast(t('foodLogFailed'), 'error');
+      showToast(t('saveAshaDetails') + ' ✅', 'success');
+    } catch (err: any) {
+      // Backend may be down — save locally so data isn't lost
+      const cached = (() => { try { return JSON.parse(localStorage.getItem('pregnancyProfile') || 'null'); } catch { return null; } })();
+      if (cached) {
+        const updated = { ...cached, ashaName, ashaPhone };
+        localStorage.setItem('pregnancyProfile', JSON.stringify(updated));
+        setProfile(updated);
+        showToast('Saved locally ✅ (backend offline)', 'success');
+      } else {
+        showToast('Failed to save. Please try again.', 'error');
+      }
     } finally {
       setSaving(false);
     }

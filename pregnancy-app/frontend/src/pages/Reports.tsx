@@ -33,16 +33,16 @@ export const Reports: React.FC = () => {
 
 const FhrTab: React.FC<{ profileId: string }> = ({ profileId }) => {
   const { showToast } = useAppContext();
-  const [isRunning, setIsRunning] = useState(false);
-  const [mode, setMode] = useState<'fetal' | 'adult'>('fetal');
+  const [isRunning, setIsRunning]     = useState(false);
+  const [mode, setMode]               = useState<'fetal' | 'adult'>('fetal');
   const [sensitivity, setSensitivity] = useState(2.6);
-  const [bpmDisplay, setBpmDisplay] = useState<number | null>(null);
-  const [status, setStatus] = useState<'waiting' | 'normal' | 'warning' | 'danger'>('waiting');
+  const [bpmDisplay, setBpmDisplay]   = useState<number | null>(null);
+  const [status, setStatus]           = useState<'waiting' | 'normal' | 'warning' | 'danger'>('waiting');
   const [pulseActive, setPulseActive] = useState(false);
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  const [devices, setDevices]         = useState<MediaDeviceInfo[]>([]);
   const [selectedDevice, setSelectedDevice] = useState('');
 
-  // Refs for hot-path — never stale inside rAF loop
+  // ── Refs (hot-path — never stale in rAF) ─────────────────────────────────
   const sensitivityRef = useRef(2.6);
   const modeRef        = useRef<'fetal' | 'adult'>('fetal');
   const isRunningRef   = useRef(false);
@@ -52,14 +52,14 @@ const FhrTab: React.FC<{ profileId: string }> = ({ profileId }) => {
   const animRef        = useRef<number>(0);
   const canvasRef      = useRef<HTMLCanvasElement>(null);
   const wrapperRef     = useRef<HTMLDivElement>(null);
+  const pulseTimerRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastBeatRef    = useRef(0);
   const intervalsRef   = useRef<number[]>([]);
-  const pulseTimerRef  = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => { sensitivityRef.current = sensitivity; }, [sensitivity]);
   useEffect(() => { modeRef.current = mode; }, [mode]);
 
-  // Load history + enumerate mics
+  // ── Enumerate mics ────────────────────────────────────────────────────────
   useEffect(() => {
     api.get(`/fhr/${profileId}`).catch(() => {});
     navigator.mediaDevices.getUserMedia({ audio: true, video: false })
@@ -70,21 +70,16 @@ const FhrTab: React.FC<{ profileId: string }> = ({ profileId }) => {
         if (inputs.length) setSelectedDevice(inputs[0].deviceId);
       }).catch(() => {});
 
-    // Handle headset disconnect — stop cleanly to prevent wild fluctuations
     const onDeviceChange = () => {
-      if (isRunningRef.current) {
-        // Check if active stream tracks are still live
-        const tracks = streamRef.current?.getTracks() ?? [];
-        const allEnded = tracks.length === 0 || tracks.every(t => t.readyState === 'ended');
-        if (allEnded) {
-          doStop();
-          // Re-enumerate so dropdown updates
-          navigator.mediaDevices.enumerateDevices().then(devs => {
-            const inputs = devs.filter(d => d.kind === 'audioinput');
-            setDevices(inputs);
-            if (inputs.length) setSelectedDevice(inputs[0].deviceId);
-          }).catch(() => {});
-        }
+      if (!isRunningRef.current) return;
+      const tracks = streamRef.current?.getTracks() ?? [];
+      if (!tracks.length || tracks.every(t => t.readyState === 'ended')) {
+        doStop();
+        navigator.mediaDevices.enumerateDevices().then(devs => {
+          const inputs = devs.filter(d => d.kind === 'audioinput');
+          setDevices(inputs);
+          if (inputs.length) setSelectedDevice(inputs[0].deviceId);
+        }).catch(() => {});
       }
     };
     navigator.mediaDevices.addEventListener('devicechange', onDeviceChange);
@@ -94,16 +89,16 @@ const FhrTab: React.FC<{ profileId: string }> = ({ profileId }) => {
     };
   }, [profileId]);
 
-  // ResizeObserver: sync canvas pixel buffer to wrapper display size exactly
+  // ── ResizeObserver ────────────────────────────────────────────────────────
   useEffect(() => {
     const wrapper = wrapperRef.current;
     const canvas  = canvasRef.current;
     if (!wrapper || !canvas) return;
     const sync = () => {
       const dpr = window.devicePixelRatio || 1;
-      const w   = wrapper.clientWidth;
-      const h   = wrapper.clientHeight;
-      if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) {
+      const w = wrapper.clientWidth, h = wrapper.clientHeight;
+      if (canvas.width  !== Math.round(w * dpr) ||
+          canvas.height !== Math.round(h * dpr)) {
         canvas.width  = Math.round(w * dpr);
         canvas.height = Math.round(h * dpr);
       }
@@ -121,7 +116,7 @@ const FhrTab: React.FC<{ profileId: string }> = ({ profileId }) => {
     const dpr = window.devicePixelRatio || 1;
     const W = canvas.width / dpr, H = canvas.height / dpr;
     ctx.save(); ctx.scale(dpr, dpr);
-    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = '#27272a'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
     ctx.setLineDash([]);
@@ -155,28 +150,42 @@ const FhrTab: React.FC<{ profileId: string }> = ({ profileId }) => {
   const startProcessing = async () => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { deviceId: selectedDevice ? { exact: selectedDevice } : undefined, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+        audio: {
+          deviceId: selectedDevice ? { exact: selectedDevice } : undefined,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
       });
       streamRef.current = stream;
       const actx = new AudioContext();
       audioCtxRef.current = actx;
       const src  = actx.createMediaStreamSource(stream);
-      const gain = actx.createGain(); gain.gain.value = 10;
-      const f1   = actx.createBiquadFilter(); f1.type = 'bandpass'; f1.frequency.value = 40; f1.Q.value = 0.67;
-      const f2   = actx.createBiquadFilter(); f2.type = 'bandpass'; f2.frequency.value = 40; f2.Q.value = 0.67;
-      const analyser = actx.createAnalyser(); analyser.fftSize = 2048;
+
+      // Aggressive amplification — same as HTML reference
+      const gain = actx.createGain();
+      gain.gain.value = 10.0;
+
+      // Cascaded bandpass 20–80 Hz — same as HTML reference
+      const f1 = actx.createBiquadFilter();
+      f1.type = 'bandpass'; f1.frequency.value = 40; f1.Q.value = 0.67;
+      const f2 = actx.createBiquadFilter();
+      f2.type = 'bandpass'; f2.frequency.value = 40; f2.Q.value = 0.67;
+
+      const analyser = actx.createAnalyser();
+      analyser.fftSize = 2048;
+      analyser.smoothingTimeConstant = 0; // raw data, drawn directly
       analyserRef.current = analyser;
+
       src.connect(gain); gain.connect(f1); f1.connect(f2); f2.connect(analyser);
+
       lastBeatRef.current = performance.now();
       intervalsRef.current = [];
       isRunningRef.current = true;
       setIsRunning(true); setBpmDisplay(null); setStatus('waiting');
 
-      // Stop cleanly if track ends mid-session (headset unplugged)
-      stream.getTracks().forEach(track => {
-        track.addEventListener('ended', () => {
-          if (isRunningRef.current) doStop();
-        });
+      stream.getTracks().forEach(t => {
+        t.addEventListener('ended', () => { if (isRunningRef.current) doStop(); });
       });
 
       loop();
@@ -185,7 +194,7 @@ const FhrTab: React.FC<{ profileId: string }> = ({ profileId }) => {
     }
   };
 
-  // rAF loop — reads only refs, zero stale closures
+  // ── rAF loop — direct port of HTML reference processAudio() ──────────────
   const loop = () => {
     if (!isRunningRef.current) return;
     const analyser = analyserRef.current;
@@ -198,62 +207,80 @@ const FhrTab: React.FC<{ profileId: string }> = ({ profileId }) => {
     const W    = canvas.width  / dpr;
     const H    = canvas.height / dpr;
     const sens = sensitivityRef.current;
-    const debounce = modeRef.current === 'fetal' ? 300 : 500;
+    const debouncePeriod = modeRef.current === 'fetal' ? 300 : 500;
 
-    const bufLen = analyser.frequencyBinCount;
-    const data   = new Float32Array(bufLen);
-    analyser.getFloatTimeDomainData(data);
+    // 1. Read raw time-domain data
+    const bufferLength = analyser.frequencyBinCount; // 1024
+    const dataArray    = new Float32Array(bufferLength);
+    analyser.getFloatTimeDomainData(dataArray);
 
+    // 2. Draw background + baseline
     ctx.save();
     ctx.scale(dpr, dpr);
-
-    ctx.fillStyle = '#000000'; ctx.fillRect(0, 0, W, H);
-
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, W, H);
     ctx.strokeStyle = '#27272a'; ctx.lineWidth = 1; ctx.setLineDash([4, 4]);
     ctx.beginPath(); ctx.moveTo(0, H / 2); ctx.lineTo(W, H / 2); ctx.stroke();
     ctx.setLineDash([]);
 
+    // 3. Draw waveform — raw samples scaled ×2.0 (same as HTML ref)
     ctx.strokeStyle = '#3b82f6'; ctx.lineWidth = 2;
     ctx.beginPath();
-    const sliceW = W / bufLen;
-    let sumSq = 0, maxPeak = 0;
-    for (let i = 0; i < bufLen; i++) {
-      const v = data[i];
-      sumSq += v * v;
-      if (Math.abs(v) > maxPeak) maxPeak = Math.abs(v);
-      const y = (v * 2.0 * H / 2) + H / 2;
-      i === 0 ? ctx.moveTo(0, y) : ctx.lineTo(i * sliceW, y);
+    const sliceWidth = W / bufferLength;
+    let x = 0, sumSquares = 0, maxPeak = 0;
+    for (let i = 0; i < bufferLength; i++) {
+      const val = dataArray[i];
+      sumSquares += val * val;
+      if (Math.abs(val) > maxPeak) maxPeak = Math.abs(val);
+      const y = (val * 2.0 * H / 2) + (H / 2);
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      x += sliceWidth;
     }
-    ctx.lineTo(W, H / 2); ctx.stroke();
+    ctx.lineTo(W, H / 2);
+    ctx.stroke();
 
-    const rms       = Math.sqrt(sumSq / bufLen);
+    // 4. RMS + threshold (same as HTML ref: threshold = rms * sensitivity)
+    const rms       = Math.sqrt(sumSquares / bufferLength);
     const threshold = rms * sens;
-    const uy = H / 2 - threshold * 2.0 * H / 2;
-    const ly = H / 2 + threshold * 2.0 * H / 2;
+
+    // 5. Threshold lines — scale ×2.0 to match waveform
+    const upperThresholdY = H / 2 - (threshold * 2.0 * H / 2);
+    const lowerThresholdY = H / 2 + (threshold * 2.0 * H / 2);
     ctx.strokeStyle = 'rgba(239,68,68,0.4)'; ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.moveTo(0, uy); ctx.lineTo(W, uy);
-    ctx.moveTo(0, ly); ctx.lineTo(W, ly);
+    ctx.moveTo(0, upperThresholdY); ctx.lineTo(W, upperThresholdY);
+    ctx.moveTo(0, lowerThresholdY); ctx.lineTo(W, lowerThresholdY);
     ctx.stroke();
+
+    // Sensitivity label
+    ctx.fillStyle = 'rgba(239,68,68,0.75)'; ctx.font = 'bold 9px monospace';
+    ctx.fillText(`×${sens.toFixed(1)} RMS`, 4, upperThresholdY - 3);
 
     ctx.restore();
 
-    const now     = performance.now();
-    const elapsed = now - lastBeatRef.current;
-    if (rms > 0.001 && maxPeak > threshold && elapsed > debounce) {
+    // 6. Beat detection — same logic as HTML ref
+    const now           = performance.now();
+    const timeSinceLast = now - lastBeatRef.current;
+    const MIN_NOISE     = 0.001;
+
+    if (rms > MIN_NOISE && maxPeak > threshold && timeSinceLast > debouncePeriod) {
       flashPulse();
+
       if (lastBeatRef.current > 0) {
-        intervalsRef.current.push(elapsed);
+        intervalsRef.current.push(timeSinceLast);
         if (intervalsRef.current.length > 5) intervalsRef.current.shift();
+
         if (intervalsRef.current.length >= 2) {
-          const avg = intervalsRef.current.reduce((a, b) => a + b, 0) / intervalsRef.current.length;
-          const bpm = Math.round(60000 / avg);
+          const sum    = intervalsRef.current.reduce((a, b) => a + b, 0);
+          const avgMs  = sum / intervalsRef.current.length;
+          const bpm    = Math.round(60000 / avgMs);
           updateTriage(bpm);
           api.post(`/fhr/${profileId}`, { bpm }).catch(() => {});
         }
       }
       lastBeatRef.current = now;
     }
+
     animRef.current = requestAnimationFrame(loop);
   };
 
@@ -316,11 +343,27 @@ const FhrTab: React.FC<{ profileId: string }> = ({ profileId }) => {
 
       {/* Oscilloscope — wrapper ref drives ResizeObserver, canvas is absolutely positioned inside */}
       <div className="card" style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-        <p style={{ fontFamily: 'monospace', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          Live Filtered Audio &amp; Dynamic Threshold
-        </p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <p style={{ fontFamily: 'monospace', fontSize: '11px', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+            Live Filtered Audio &amp; Dynamic Threshold
+          </p>
+          {isRunning && (
+            <span style={{ fontSize: '10px', color: '#10b981', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981', display: 'inline-block', animation: 'pulse 1s infinite' }} />
+              LIVE
+            </span>
+          )}
+        </div>
         <div ref={wrapperRef} style={{ width: '100%', height: '120px', background: '#000', borderRadius: '8px', overflow: 'hidden', position: 'relative' }}>
           <canvas ref={canvasRef} style={{ position: 'absolute', top: 0, left: 0, width: '100%', height: '100%' }} />
+        </div>
+        <div style={{ display: 'flex', gap: '16px', fontSize: '10px', color: 'var(--text-muted)', fontFamily: 'monospace' }}>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ width: '16px', height: '2px', background: '#3b82f6', display: 'inline-block' }} /> Filtered audio
+          </span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ width: '16px', height: '2px', background: 'rgba(239,68,68,0.6)', display: 'inline-block' }} /> Threshold (RMS × sensitivity)
+          </span>
         </div>
       </div>
 

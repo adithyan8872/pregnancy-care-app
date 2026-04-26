@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import express, { Request, Response, NextFunction } from 'express';
 import cors from 'cors';
 import profileRoutes from './routes/profile';
@@ -11,6 +12,7 @@ import dietRoutes from './routes/diet';
 import chatRoutes from './routes/chat';
 import ambulanceRoutes from './routes/ambulance';
 import streakRoutes from './routes/streak';
+import smsAlertRoutes from './routes/smsAlert';
 
 const app = express();
 const PORT = process.env.PORT || 4000;
@@ -35,6 +37,7 @@ app.use('/api/diet', dietRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/ambulance', ambulanceRoutes);
 app.use('/api/streak', streakRoutes);
+app.use('/api/sms-alert', smsAlertRoutes);
 
 // 404 handler
 app.use((req: Request, res: Response, next: NextFunction): void => {

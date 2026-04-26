@@ -63,13 +63,19 @@ const NearbyMap: React.FC = () => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const [loaded, setLoaded] = useState(false);
-  const [clinics, setClinics] = useState<{id:number;lat:number;lon:number;name:string;type:string}[]>([]);
+  const [clinics, setClinics] = useState<{id:number;lat:number;lon:number;name:string;type:string;address:string;distanceKm:number}[]>([]);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [loadingList, setLoadingList] = useState(true);
 
-  // Fixed: Thousand Lights, Chennai
   const LAT = 13.0604, LON = 80.2496;
 
+  function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number) {
+    const R = 6371, dLat = (lat2 - lat1) * Math.PI / 180, dLon = (lon2 - lon1) * Math.PI / 180;
+    const a = Math.sin(dLat/2)**2 + Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+    return parseFloat((R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))).toFixed(2));
+  }
+
   useEffect(() => {
-    // Load Leaflet CSS + JS once
     if (!(window as any).L) {
       const link = document.createElement('link');
       link.rel = 'stylesheet'; link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
@@ -80,18 +86,35 @@ const NearbyMap: React.FC = () => {
       document.head.appendChild(script);
     } else { setLoaded(true); }
 
-    // Fetch nearby hospitals/clinics via Overpass
-    const q = `[out:json][timeout:15];(node["amenity"~"hospital|clinic|doctors|pharmacy"](around:3000,${LAT},${LON});way["amenity"~"hospital|clinic|doctors"](around:3000,${LAT},${LON}););out center 20;`;
+    const q = `[out:json][timeout:20];(node["amenity"~"hospital|clinic|doctors|pharmacy"](around:4000,${LAT},${LON});way["amenity"~"hospital|clinic|doctors"](around:4000,${LAT},${LON}););out center 30;`;
+    setLoadingList(true);
     fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(q)}`)
       .then(r => r.json())
       .then(data => {
-        const results = (data.elements || []).map((el: any) => ({
-          id: el.id, lat: el.lat ?? el.center?.lat, lon: el.lon ?? el.center?.lon,
-          name: el.tags?.name || el.tags?.['name:en'] || 'Health Facility',
-          type: el.tags?.amenity || 'clinic',
-        })).filter((c: any) => c.lat && c.lon);
-        setClinics(results);
-      }).catch(() => {});
+        const results = (data.elements || [])
+          .map((el: any) => {
+            const lat = el.lat ?? el.center?.lat;
+            const lon = el.lon ?? el.center?.lon;
+            if (!lat || !lon) return null;
+            const tags = el.tags || {};
+            const street = tags['addr:street'] || '';
+            const city = tags['addr:city'] || tags['addr:suburb'] || '';
+            const address = [street, city].filter(Boolean).join(', ') || 'Chennai';
+            return {
+              id: el.id,
+              lat, lon,
+              name: tags.name || tags['name:en'] || 'Health Facility',
+              type: tags.amenity || 'clinic',
+              address,
+              distanceKm: haversineKm(LAT, LON, lat, lon),
+            };
+          })
+          .filter(Boolean)
+          .sort((a: any, b: any) => a.distanceKm - b.distanceKm);
+        setClinics(results as any);
+      })
+      .catch(() => {})
+      .finally(() => setLoadingList(false));
   }, []);
 
   useEffect(() => {
@@ -100,7 +123,6 @@ const NearbyMap: React.FC = () => {
     const map = L.map(wrapperRef.current, { zoomControl: true }).setView([LAT, LON], 15);
     mapRef.current = map;
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', maxZoom: 19 }).addTo(map);
-    // Fixed location marker
     const pinIcon = L.divIcon({ html: '<div style="width:14px;height:14px;background:#E91E8C;border:3px solid white;border-radius:50%;box-shadow:0 2px 6px rgba(0,0,0,0.3)"></div>', iconSize:[14,14], iconAnchor:[7,7], className:'' });
     L.marker([LAT, LON], { icon: pinIcon }).addTo(map).bindPopup('<b>📍 Thousand Lights, Chennai</b>');
   }, [loaded]);
@@ -108,27 +130,112 @@ const NearbyMap: React.FC = () => {
   useEffect(() => {
     if (!loaded || !mapRef.current || clinics.length === 0) return;
     const L = (window as any).L;
-    const icon = L.divIcon({ html: '<div style="width:20px;height:20px;background:#4DB6AC;border:2px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 2px 6px rgba(0,0,0,0.25)">🏥</div>', iconSize:[20,20], iconAnchor:[10,10], className:'' });
-    clinics.forEach(c => L.marker([c.lat, c.lon], { icon }).addTo(mapRef.current).bindPopup(`<b>${c.name}</b><br><span style="color:#4DB6AC;text-transform:capitalize">${c.type}</span>`));
+    clinics.forEach(c => {
+      const icon = L.divIcon({ html: `<div style="width:20px;height:20px;background:${c.type==='hospital'?'#E91E8C':'#4DB6AC'};border:2px solid white;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;box-shadow:0 2px 6px rgba(0,0,0,0.25)">${c.type==='hospital'?'🏥':c.type==='pharmacy'?'💊':'🩺'}</div>`, iconSize:[20,20], iconAnchor:[10,10], className:'' });
+      L.marker([c.lat, c.lon], { icon }).addTo(mapRef.current)
+        .bindPopup(`<b>${c.name}</b><br><span style="color:#4DB6AC;text-transform:capitalize">${c.type}</span>${c.address ? `<br><span style="font-size:11px;color:#666">${c.address}</span>` : ''}<br><span style="font-size:11px;color:#E91E8C">${c.distanceKm} km away</span>`);
+    });
   }, [clinics, loaded]);
+
+  // Pan map to selected clinic
+  useEffect(() => {
+    if (!mapRef.current || selectedId === null) return;
+    const c = clinics.find(x => x.id === selectedId);
+    if (c) mapRef.current.setView([c.lat, c.lon], 17);
+  }, [selectedId]);
 
   useEffect(() => () => { if (mapRef.current) { mapRef.current.remove(); mapRef.current = null; } }, []);
 
+  const typeIcon = (type: string) => type === 'hospital' ? '🏥' : type === 'pharmacy' ? '💊' : '🩺';
+  const typeColor = (type: string) => type === 'hospital' ? 'var(--red)' : type === 'pharmacy' ? 'var(--teal)' : 'var(--lavender)';
+
   return (
     <div>
+      {/* Map */}
       <div ref={wrapperRef} style={{ width: '100%', height: '240px', borderRadius: '12px', overflow: 'hidden', border: '1px solid #E0E0E0', background: '#E0F2F1' }}>
-        {!loaded && <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '8px' }}><div style={{ fontSize: '28px' }}>🗺️</div><p style={{ color: 'var(--teal)', fontSize: '13px', fontWeight: 700 }}>Loading map...</p></div>}
+        {!loaded && (
+          <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: '8px' }}>
+            <div style={{ fontSize: '28px' }}>🗺️</div>
+            <p style={{ color: 'var(--teal)', fontSize: '13px', fontWeight: 700 }}>Loading map...</p>
+          </div>
+        )}
       </div>
-      {clinics.length > 0 && (
-        <div style={{ marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '180px', overflowY: 'auto' }}>
-          {clinics.slice(0, 6).map(c => (
-            <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 12px', background: 'var(--teal-light)', borderRadius: '10px' }}>
-              <span style={{ fontSize: '18px' }}>{c.type === 'hospital' ? '🏥' : c.type === 'pharmacy' ? '💊' : '🩺'}</span>
-              <div><p style={{ fontWeight: 700, fontSize: '13px' }}>{c.name}</p><p style={{ fontSize: '11px', color: 'var(--teal)', textTransform: 'capitalize' }}>{c.type}</p></div>
+
+      {/* Hospital List */}
+      <div style={{ marginTop: '12px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+          <p style={{ fontWeight: 800, fontSize: '15px' }}>🏥 Nearby Hospitals & Clinics</p>
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+            {loadingList ? 'Loading...' : `${clinics.length} found`}
+          </span>
+        </div>
+
+        {loadingList && (
+          <div style={{ textAlign: 'center', padding: '20px', color: 'var(--text-muted)', fontSize: '13px' }}>
+            ⏳ Fetching nearby facilities...
+          </div>
+        )}
+
+        {!loadingList && clinics.length === 0 && (
+          <div style={{ textAlign: 'center', padding: '20px', color: 'var(--text-muted)', fontSize: '13px' }}>
+            No facilities found nearby.
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '320px', overflowY: 'auto', paddingRight: '2px' }}>
+          {clinics.map(c => (
+            <div
+              key={c.id}
+              onClick={() => setSelectedId(c.id === selectedId ? null : c.id)}
+              style={{
+                display: 'flex', alignItems: 'center', gap: '12px',
+                padding: '12px 14px', borderRadius: '12px', cursor: 'pointer',
+                background: selectedId === c.id ? 'var(--pink-light)' : 'var(--bg)',
+                border: `1.5px solid ${selectedId === c.id ? 'var(--pink)' : '#E8E8E8'}`,
+                transition: 'all 0.15s',
+              }}
+            >
+              {/* Icon */}
+              <div style={{
+                width: '40px', height: '40px', borderRadius: '50%', flexShrink: 0,
+                background: selectedId === c.id ? 'var(--pink)' : typeColor(c.type) + '22',
+                display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '18px',
+              }}>
+                {typeIcon(c.type)}
+              </div>
+
+              {/* Info */}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <p style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {c.name}
+                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '11px', color: 'white', background: typeColor(c.type), padding: '1px 7px', borderRadius: '8px', textTransform: 'capitalize' }}>
+                    {c.type}
+                  </span>
+                  {c.address && (
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>📍 {c.address}</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Distance + Maps */}
+              <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                <p style={{ fontSize: '12px', fontWeight: 700, color: 'var(--pink-dark)' }}>{c.distanceKm} km</p>
+                <a
+                  href={`https://maps.google.com/?q=${c.lat},${c.lon}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={e => e.stopPropagation()}
+                  style={{ fontSize: '11px', color: 'var(--teal)', textDecoration: 'none', fontWeight: 600 }}
+                >
+                  Maps ↗
+                </a>
+              </div>
             </div>
           ))}
         </div>
-      )}
+      </div>
     </div>
   );
 };
@@ -185,6 +292,282 @@ const SettingsPanel: React.FC = () => {
         </div>
       </div>
       <button className="btn btn-primary w-full" onClick={() => showToast('Settings saved!', 'success')}>Save Settings</button>
+    </div>
+  );
+};
+
+// ── Government Schemes Data ───────────────────────────────────────────────────
+const GOV_SCHEMES = [
+  {
+    id: 'pmmvy',
+    name: 'PMMVY',
+    fullName: 'Pradhan Mantri Matru Vandana Yojana',
+    tagline: '₹5,000 maternity benefit for first pregnancy',
+    color: '#1565C0',
+    bg: '#E3F2FD',
+    emoji: '🏛️',
+    url: 'https://wcd.nic.in/schemes/pradhan-mantri-matru-vandana-yojana',
+    description: 'PMMVY is a maternity benefit programme under the Ministry of Women and Child Development. It provides cash incentives to pregnant and lactating mothers.',
+    benefits: [
+      '₹3,000 on early registration of pregnancy and at least one antenatal check-up',
+      '₹2,000 after registration of birth and first cycle of vaccination',
+      'Total benefit: ₹5,000 directly to bank account',
+    ],
+    eligibility: [
+      'All pregnant women and lactating mothers (except those in regular employment with Central/State Government)',
+      'First live birth only',
+      'Age 19 years and above',
+    ],
+    howToApply: 'Visit your nearest Anganwadi Centre or health facility. Carry Aadhaar card, bank passbook, and MCP card. Your ASHA worker can help you apply.',
+    documents: ['Aadhaar Card', 'Bank Account Passbook', 'MCP (Mother & Child Protection) Card', 'Mobile Number'],
+  },
+  {
+    id: 'jsy',
+    name: 'JSY',
+    fullName: 'Janani Suraksha Yojana',
+    tagline: 'Free institutional delivery + cash incentive',
+    color: '#2E7D32',
+    bg: '#E8F5E9',
+    emoji: '🏥',
+    url: 'https://nhm.gov.in/index1.php?lang=1&level=3&sublinkid=841&lid=309',
+    description: 'JSY is a safe motherhood intervention under the National Health Mission (NHM). It promotes institutional delivery among poor pregnant women to reduce maternal and neonatal mortality.',
+    benefits: [
+      'Rural BPL women: ₹1,400 cash assistance',
+      'Urban BPL women: ₹1,000 cash assistance',
+      'Free delivery at government health facilities',
+      'Free caesarean section if required',
+      'ASHA worker receives ₹600 (rural) / ₹400 (urban) for facilitating delivery',
+    ],
+    eligibility: [
+      'All pregnant women delivering in government health facilities',
+      'BPL (Below Poverty Line) families get higher cash benefits',
+      'SC/ST women regardless of BPL status',
+      'All women in Low Performing States (LPS)',
+    ],
+    howToApply: 'Register at your nearest PHC, CHC, or government hospital. Your ASHA worker will assist with registration and accompany you to the facility.',
+    documents: ['JSY Card', 'Aadhaar Card', 'BPL Card (if applicable)', 'Bank Account Details'],
+  },
+  {
+    id: 'jssk',
+    name: 'JSSK',
+    fullName: 'Janani Shishu Suraksha Karyakram',
+    tagline: 'Free ANC, delivery, medicines & transport',
+    color: '#6A1B9A',
+    bg: '#F3E5F5',
+    emoji: '💊',
+    url: 'https://nhm.gov.in/index1.php?lang=1&level=3&sublinkid=842&lid=310',
+    description: 'JSSK entitles all pregnant women delivering in public health institutions to absolutely free and zero expense delivery, including caesarean section, and free treatment for sick newborns up to 30 days after birth.',
+    benefits: [
+      'Free and cashless delivery (normal and C-section)',
+      'Free drugs and consumables',
+      'Free diagnostics (blood tests, ultrasound)',
+      'Free diet during hospital stay (up to 3 days for normal, 7 days for C-section)',
+      'Free blood transfusion if required',
+      'Free transport from home to facility and back',
+      'Free treatment for sick newborns up to 30 days',
+    ],
+    eligibility: [
+      'All pregnant women delivering at government health facilities',
+      'All sick newborns up to 30 days of age treated at government facilities',
+      'No income or BPL criteria — universal entitlement',
+    ],
+    howToApply: 'Simply go to any government hospital or PHC for delivery. All services are free — you should not be charged anything. If charged, contact the District Health Officer.',
+    documents: ['Aadhaar Card', 'Any government ID', 'No BPL card required'],
+  },
+  {
+    id: 'poshan',
+    name: 'POSHAN Abhiyaan',
+    fullName: "Prime Minister's Overarching Scheme for Holistic Nourishment",
+    tagline: 'Nutrition support for pregnant & lactating mothers',
+    color: '#E65100',
+    bg: '#FFF3E0',
+    emoji: '🥗',
+    url: 'https://poshanabhiyaan.gov.in',
+    description: "POSHAN Abhiyaan (National Nutrition Mission) aims to reduce malnutrition in India. It provides nutritional support to pregnant women, lactating mothers, and children under 6 years.",
+    benefits: [
+      'Supplementary nutrition through Anganwadi Centres',
+      'Iron and Folic Acid (IFA) tablets',
+      'Calcium supplements',
+      'Nutrition counselling and education',
+      'Growth monitoring for children',
+      'Convergence with ICDS, NHM, and other schemes',
+    ],
+    eligibility: [
+      'All pregnant and lactating women',
+      'Children aged 0–6 years',
+      'Adolescent girls (in select districts)',
+    ],
+    howToApply: 'Visit your nearest Anganwadi Centre. Register with the Anganwadi Worker (AWW) who will enrol you and provide supplementary nutrition and supplements.',
+    documents: ['Aadhaar Card', 'Pregnancy confirmation from doctor/ANM'],
+  },
+  {
+    id: 'pmjay',
+    name: 'PM-JAY (Ayushman Bharat)',
+    fullName: 'Pradhan Mantri Jan Arogya Yojana',
+    tagline: '₹5 lakh health cover per family per year',
+    color: '#00695C',
+    bg: '#E0F2F1',
+    emoji: '🛡️',
+    url: 'https://pmjay.gov.in',
+    description: 'Ayushman Bharat PM-JAY is the world\'s largest health insurance scheme. It provides health cover of ₹5 lakh per family per year for secondary and tertiary care hospitalisation.',
+    benefits: [
+      '₹5,00,000 health cover per family per year',
+      'Covers pre and post hospitalisation expenses',
+      'Covers maternity and newborn care',
+      'Cashless treatment at empanelled hospitals',
+      'No cap on family size or age',
+      'Pre-existing conditions covered from day one',
+    ],
+    eligibility: [
+      'Families identified in SECC 2011 database',
+      'All enrolled RSBY beneficiaries',
+      'Check eligibility at pmjay.gov.in or call 14555',
+    ],
+    howToApply: 'Check eligibility online at pmjay.gov.in or visit nearest Common Service Centre (CSC). Get your Ayushman Card made — it is free.',
+    documents: ['Aadhaar Card', 'Ration Card', 'Mobile Number'],
+  },
+  {
+    id: 'rch',
+    name: 'RCH Programme',
+    fullName: 'Reproductive and Child Health Programme',
+    tagline: 'Free antenatal care, immunisation & family planning',
+    color: '#AD1457',
+    bg: '#FCE4EC',
+    emoji: '👶',
+    url: 'https://nhm.gov.in/index1.php?lang=1&level=2&sublinkid=819&lid=220',
+    description: 'The RCH Programme under NHM provides comprehensive reproductive and child health services including antenatal care, safe delivery, postnatal care, immunisation, and family planning services — all free at government facilities.',
+    benefits: [
+      'Free antenatal check-ups (minimum 4 ANC visits)',
+      'Free iron, folic acid, and calcium tablets',
+      'Free tetanus toxoid vaccination',
+      'Free postnatal care for mother and newborn',
+      'Free immunisation for children',
+      'Free family planning services and counselling',
+    ],
+    eligibility: [
+      'All pregnant women',
+      'All children under 5 years',
+      'Women of reproductive age (15–49 years)',
+    ],
+    howToApply: 'Register at your nearest Sub-Centre, PHC, or CHC. Your ASHA worker or ANM will guide you through the process and schedule your ANC visits.',
+    documents: ['Aadhaar Card', 'MCP Card (issued at registration)'],
+  },
+];
+
+// ── Scheme Detail Page ────────────────────────────────────────────────────────
+const SchemeDetail: React.FC<{ scheme: typeof GOV_SCHEMES[0]; onBack: () => void }> = ({ scheme, onBack }) => (
+  <div style={{ position: 'fixed', inset: 0, zIndex: 3000, background: 'var(--bg)', overflowY: 'auto', maxWidth: '430px', margin: '0 auto' }}>
+    {/* Header */}
+    <div style={{ background: scheme.bg, padding: '20px 16px 24px' }}>
+      <button onClick={onBack} style={{ background: 'none', border: 'none', fontSize: '22px', cursor: 'pointer', color: scheme.color, marginBottom: '12px', display: 'block' }}>←</button>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
+        <span style={{ fontSize: '36px' }}>{scheme.emoji}</span>
+        <div>
+          <h1 style={{ fontSize: '24px', fontWeight: 800, color: scheme.color }}>{scheme.name}</h1>
+          <p style={{ fontSize: '13px', color: scheme.color, opacity: 0.8, fontWeight: 600 }}>{scheme.fullName}</p>
+        </div>
+      </div>
+      <p style={{ fontSize: '14px', color: scheme.color, fontWeight: 600, background: 'rgba(255,255,255,0.6)', padding: '8px 12px', borderRadius: '10px', display: 'inline-block' }}>
+        {scheme.tagline}
+      </p>
+    </div>
+
+    <div style={{ padding: '20px 16px 100px' }}>
+      {/* Description */}
+      <p style={{ fontSize: '14px', lineHeight: 1.75, color: 'var(--text)', marginBottom: '24px' }}>{scheme.description}</p>
+
+      {/* Benefits */}
+      <div className="card mb-4" style={{ borderLeft: `4px solid ${scheme.color}` }}>
+        <h3 style={{ color: scheme.color, marginBottom: '12px', fontSize: '16px' }}>✅ Benefits</h3>
+        {scheme.benefits.map((b, i) => (
+          <div key={i} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'flex-start' }}>
+            <span style={{ color: scheme.color, fontWeight: 700, flexShrink: 0, marginTop: '1px' }}>•</span>
+            <p style={{ fontSize: '14px', lineHeight: 1.6, color: 'var(--text)' }}>{b}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Eligibility */}
+      <div className="card mb-4" style={{ borderLeft: `4px solid ${scheme.color}` }}>
+        <h3 style={{ color: scheme.color, marginBottom: '12px', fontSize: '16px' }}>👤 Eligibility</h3>
+        {scheme.eligibility.map((e, i) => (
+          <div key={i} style={{ display: 'flex', gap: '10px', marginBottom: '8px', alignItems: 'flex-start' }}>
+            <span style={{ color: scheme.color, fontWeight: 700, flexShrink: 0, marginTop: '1px' }}>•</span>
+            <p style={{ fontSize: '14px', lineHeight: 1.6, color: 'var(--text)' }}>{e}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Documents */}
+      <div className="card mb-4" style={{ borderLeft: `4px solid ${scheme.color}` }}>
+        <h3 style={{ color: scheme.color, marginBottom: '12px', fontSize: '16px' }}>📄 Documents Required</h3>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          {scheme.documents.map((d, i) => (
+            <span key={i} style={{ background: scheme.bg, color: scheme.color, padding: '4px 12px', borderRadius: '20px', fontSize: '13px', fontWeight: 600 }}>{d}</span>
+          ))}
+        </div>
+      </div>
+
+      {/* How to Apply */}
+      <div className="card mb-6" style={{ background: scheme.bg }}>
+        <h3 style={{ color: scheme.color, marginBottom: '10px', fontSize: '16px' }}>📝 How to Apply</h3>
+        <p style={{ fontSize: '14px', lineHeight: 1.75, color: scheme.color }}>{scheme.howToApply}</p>
+      </div>
+
+      {/* Official link */}
+      <a
+        href={scheme.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+          background: scheme.color, color: 'white',
+          padding: '14px', borderRadius: '14px',
+          textDecoration: 'none', fontWeight: 700, fontSize: '15px',
+        }}
+      >
+        🌐 Visit Official Website ↗
+      </a>
+    </div>
+  </div>
+);
+
+// ── Government Schemes Section ────────────────────────────────────────────────
+const GovSchemesSection: React.FC = () => {
+  const [activeScheme, setActiveScheme] = React.useState<typeof GOV_SCHEMES[0] | null>(null);
+
+  if (activeScheme) return <SchemeDetail scheme={activeScheme} onBack={() => setActiveScheme(null)} />;
+
+  return (
+    <div className="card mb-4" style={{ backgroundColor: '#E3F2FD', padding: '20px' }}>
+      <h3 style={{ color: '#1565C0', marginBottom: '16px', fontSize: '17px', fontWeight: 800 }}>🏛️ Government Schemes</h3>
+      {GOV_SCHEMES.map((s, i) => (
+        <div
+          key={s.id}
+          style={{
+            paddingBottom: i < GOV_SCHEMES.length - 1 ? '16px' : '0',
+            marginBottom: i < GOV_SCHEMES.length - 1 ? '16px' : '0',
+            borderBottom: i < GOV_SCHEMES.length - 1 ? '1px solid rgba(21,101,192,0.15)' : 'none',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+            <span style={{ fontSize: '16px' }}>{s.emoji}</span>
+            <h4 style={{ color: s.color, fontSize: '15px', fontWeight: 800 }}>{s.name}</h4>
+          </div>
+          <p style={{ fontSize: '13px', color: 'var(--text-muted)', marginBottom: '6px', lineHeight: 1.5 }}>{s.tagline}</p>
+          <button
+            onClick={() => setActiveScheme(s)}
+            style={{
+              background: 'none', border: 'none', padding: 0,
+              fontSize: '13px', color: 'var(--pink-dark)', fontWeight: 700,
+              cursor: 'pointer', fontFamily: 'var(--app-font)',
+              textDecoration: 'underline',
+            }}
+          >
+            Learn More →
+          </button>
+        </div>
+      ))}
     </div>
   );
 };
@@ -279,27 +662,6 @@ export const ProfilePage: React.FC = () => {
             <input type="tel" className="input-field" placeholder="ASHA Phone" value={formData.ashaPhone || ''} onChange={e => setFormData({...formData, ashaPhone: e.target.value})} />
             {formData.ashaPhone && <div className="flex gap-2 mb-4"><a href={`tel:${formData.ashaPhone}`} className="btn flex-1 text-center" style={{ backgroundColor: 'var(--teal)', color: 'white', textDecoration: 'none' }}>📞 Call ASHA</a><a href={`https://wa.me/${formData.ashaPhone}`} className="btn flex-1 text-center" style={{ backgroundColor: '#25D366', color: 'white', textDecoration: 'none' }}>💬 WhatsApp</a></div>}
             <button className="btn btn-primary w-full mt-2" onClick={saveProfile}>Save Profile</button>
-          </div>
-        )}
-      </div>
-
-      {/* Language */}
-      <div className="card mb-4 p-0">
-        <div className="p-4 flex justify-between items-center" onClick={() => toggle('lang')} style={{ cursor: 'pointer' }}>
-          <h3 style={{ fontSize: '16px' }}>🌐 {t('language')}</h3>
-          <span>{expanded === 'lang' ? '▲' : '▼'}</span>
-        </div>
-        {expanded === 'lang' && (
-          <div className="p-4 pt-0" style={{ borderTop: '1px solid #eee' }}>
-            <div className="flex flex-col gap-2 mb-4">
-              {LANGUAGES.map(l => (
-                <label key={l.code} className="flex items-center gap-2" style={{ padding: '12px', border: `1px solid ${language === l.code ? 'var(--pink)' : '#eee'}`, borderRadius: '8px', background: language === l.code ? 'var(--pink-light)' : 'transparent', cursor: 'pointer' }}>
-                  <input type="radio" name="lang" checked={language === l.code} onChange={() => setLanguage(l.code as LangCode)} />
-                  <span style={{ fontWeight: language === l.code ? 700 : 400 }}>{l.native}</span>
-                  <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>{l.label}</span>
-                </label>
-              ))}
-            </div>
           </div>
         )}
       </div>
@@ -410,18 +772,16 @@ export const ProfilePage: React.FC = () => {
         )}
       </div>
 
-      {/* ── Settings button — opens full Settings page ── */}
-      <button className="btn btn-outline w-full mb-4" onClick={() => setShowSettings(true)} style={{ fontSize: '15px', padding: '14px' }}>
-        ⚙️ {t('settings')}
-      </button>
+      {/* ── Settings — same accordion style as API Settings ── */}
+      <div className="card mb-4 p-0">
+        <div className="p-4 flex justify-between items-center" onClick={() => setShowSettings(true)} style={{ cursor: 'pointer' }}>
+          <h3 style={{ fontSize: '16px' }}>⚙️ {t('settings')}</h3>
+          <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>▶</span>
+        </div>
+      </div>
 
       {/* Government Schemes */}
-      <div className="card mb-4" style={{ backgroundColor: '#E3F2FD' }}>
-        <h3 className="mb-4" style={{ color: '#1565C0' }}>🏛️ Government Schemes</h3>
-        {[{name:'PMMVY',desc:'₹5,000 maternity benefit for first pregnancy'},{name:'JSY',desc:'Free institutional delivery + cash incentive'},{name:'JSSK',desc:'Free ANC, delivery, medicine, transport'}].map(s => (
-          <div key={s.name} className="mb-4"><h4 style={{ color: '#1565C0', marginBottom: '4px' }}>{s.name}</h4><p className="text-muted" style={{ fontSize: '14px', marginBottom: '4px' }}>{s.desc}</p><a href="#" style={{ fontSize: '14px', color: 'var(--pink-dark)', fontWeight: 700 }}>Learn More →</a></div>
-        ))}
-      </div>
+      <GovSchemesSection />
 
       {/* Event view modal */}
       {viewEvent && !editEvent && (

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { getBabySize } from '../utils/pregnancy';
 import { useAppContext } from '../context/AppContext';
 

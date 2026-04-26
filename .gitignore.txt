@@ -1,7 +1,45 @@
+# Node modules
 node_modules/
+
+# Build folders
 dist/
+build/
+
+# Environment variables
 .env
-__pycache__/
-*.pyc
-venv/
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS files
 .DS_Store
+Thumbs.db
+
+# IDE files
+.vscode/
+.idea/
+
+# TypeScript
+*.tsbuildinfo
+
+# Coverage
+coverage/
+
+# Cache
+.cache/
+.parcel-cache/
+
+# Next.js (if used)
+.next/
+
+# Temporary files
+tmp/
+temp/

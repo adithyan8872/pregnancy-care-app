@@ -7,29 +7,66 @@ import { computeDueDate, computeWeeksPregnant, daysUntilDue } from '../utils/pre
 
 export const Tracker: React.FC = () => {
   const { profileId, profile, t } = useAppContext();
-  const [subTab, setSubTab] = useState<'kick' | 'contraction' | 'bmi' | 'due'>('kick');
+
+  const weeks = profile?.lmpDate ? computeWeeksPregnant(profile.lmpDate) : 0;
+  const trimester = weeks < 13 ? 1 : weeks < 27 ? 2 : 3;
+  const showKickContraction = trimester >= 3;
+
+  // Read deep-link from Home quick-action buttons
+  const deepLink = localStorage.getItem('trackerDeepLink') as 'kick' | 'contraction' | null;
+  const defaultTab = deepLink && showKickContraction ? deepLink : showKickContraction ? 'kick' : 'bmi';
+
+  const [subTab, setSubTab] = useState<'kick' | 'contraction' | 'bmi' | 'due'>(defaultTab);
+
+  // Clear deep-link after consuming it
+  useEffect(() => {
+    if (deepLink) localStorage.removeItem('trackerDeepLink');
+  }, []);
+
+  // Build tab list dynamically
+  const tabs: { id: 'kick' | 'contraction' | 'bmi' | 'due'; label: string }[] = [
+    ...(showKickContraction
+      ? [
+          { id: 'kick' as const, label: t('kick') },
+          { id: 'contraction' as const, label: t('timer') },
+        ]
+      : []),
+    { id: 'bmi', label: t('bmi') },
+    { id: 'due', label: t('due') },
+  ];
 
   return (
     <div className="p-4" style={{ paddingBottom: '100px' }}>
       <h1 className="mb-4 hero-heading" style={{ fontSize: '28px' }}>{t('trackers')}</h1>
 
+      {/* Trimester notice when kick/contraction hidden */}
+      {!showKickContraction && (
+        <div style={{ background: 'linear-gradient(135deg, #FFF3E0, #FFF8E1)', border: '1px solid var(--amber)', borderRadius: '12px', padding: '12px 16px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <span style={{ fontSize: '20px' }}>👶</span>
+          <p style={{ fontSize: '13px', color: '#7B5800', lineHeight: 1.5 }}>
+            <strong>Kick Counter & Contraction Timer</strong> become available from Week 27 (Trimester 3).
+            You are currently at <strong>Week {weeks}</strong>.
+          </p>
+        </div>
+      )}
+
       <div className="flex mb-6" style={{ backgroundColor: 'var(--white)', borderRadius: '24px', padding: '4px', boxShadow: 'var(--card-shadow)' }}>
-        {(['kick', 'contraction', 'bmi', 'due'] as const).map(tab => (
+        {tabs.map(tab => (
           <button
-            key={tab}
+            key={tab.id}
             className="btn"
-            style={{ flex: 1, padding: '8px', fontSize: '13px', backgroundColor: subTab === tab ? 'var(--pink)' : 'transparent', color: subTab === tab ? 'white' : 'var(--text)' }}
-            onClick={() => setSubTab(tab)}
+            style={{ flex: 1, padding: '8px', fontSize: '13px', backgroundColor: subTab === tab.id ? 'var(--pink)' : 'transparent', color: subTab === tab.id ? 'white' : 'var(--text)' }}
+            onClick={() => setSubTab(tab.id)}
           >
-            {tab === 'kick' ? t('kick') : tab === 'contraction' ? t('timer') : tab === 'bmi' ? t('bmi') : t('due')}
+            {tab.label}
           </button>
         ))}
       </div>
 
-      {subTab === 'kick' && <KickCounter profileId={profileId} />}
+      {subTab === 'kick'        && <KickCounter profileId={profileId} />}
       {subTab === 'contraction' && <ContractionTimer profileId={profileId} />}
-      {subTab === 'bmi' && <BmiTracker profileId={profileId} profile={profile!} />}
-      {subTab === 'due' && <DueDateCalculator profile={profile!} />}
+      {subTab === 'bmi'         && <BmiTracker profileId={profileId} profile={profile!} />}
+      {subTab === 'due'         && <DueDateCalculator profile={profile!} />}
     </div>
   );
 };

@@ -2,80 +2,203 @@ import React from 'react';
 import { useAppContext, Theme, FontStyle, LangCode } from '../context/AppContext';
 import { LANGUAGES } from '../i18n';
 
-const THEMES: { id: Theme; emoji: string; key: string }[] = [
-  { id: 'light',    emoji: '☀️', key: 'lightMode' },
-  { id: 'dark',     emoji: '🌙', key: 'darkMode' },
-  { id: 'maternal', emoji: '🌸', key: 'maternalMode' },
-];
-const FONTS: { id: FontStyle; key: string; preview: string }[] = [
-  { id: 'default',    key: 'fontDefault',    preview: 'Aa' },
-  { id: 'elegant',    key: 'fontElegant',    preview: 'Aa' },
-  { id: 'accessible', key: 'fontAccessible', preview: 'Aa' },
+const THEMES: { id: Theme; emoji: string; key: string; bg: string; textColor: string }[] = [
+  { id: 'light',    emoji: '☀️', key: 'lightMode',    bg: '#FFF8F9', textColor: '#2D1B2E' },
+  { id: 'dark',     emoji: '🌙', key: 'darkMode',     bg: '#1A1A2E', textColor: '#E8E8F0' },
+  { id: 'maternal', emoji: '🌸', key: 'maternalMode', bg: '#FFF0F5', textColor: '#3D1A2E' },
 ];
 
+const FONTS: { id: FontStyle; key: string; sample: string; family: string; size: string }[] = [
+  { id: 'default',    key: 'fontDefault',    sample: 'Aa', family: 'Nunito, sans-serif',  size: '16px' },
+  { id: 'elegant',    key: 'fontElegant',    sample: 'Aa', family: 'Georgia, serif',       size: '16px' },
+  { id: 'accessible', key: 'fontAccessible', sample: 'Aa', family: 'Nunito, sans-serif',  size: '19px' },
+];
+
+// ── Reusable section wrapper ──────────────────────────────────────────────────
+const Section: React.FC<{ icon: string; title: string; children: React.ReactNode }> = ({ icon, title, children }) => (
+  <div style={{ marginBottom: '24px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px', paddingLeft: '4px' }}>
+      <span style={{ fontSize: '18px' }}>{icon}</span>
+      <p style={{ fontSize: '13px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+        {title}
+      </p>
+    </div>
+    <div style={{ background: 'var(--white)', borderRadius: '16px', overflow: 'hidden', boxShadow: 'var(--card-shadow)' }}>
+      {children}
+    </div>
+  </div>
+);
+
+// ── Row item ──────────────────────────────────────────────────────────────────
+const Row: React.FC<{
+  label: string;
+  sublabel?: string;
+  right?: React.ReactNode;
+  onClick?: () => void;
+  active?: boolean;
+  last?: boolean;
+}> = ({ label, sublabel, right, onClick, active, last }) => (
+  <div
+    onClick={onClick}
+    style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      padding: '14px 16px',
+      borderBottom: last ? 'none' : '1px solid var(--nav-border, #F0F0F0)',
+      cursor: onClick ? 'pointer' : 'default',
+      background: active ? 'var(--pink-light)' : 'transparent',
+      transition: 'background 0.15s',
+    }}
+  >
+    <div>
+      <p style={{ fontWeight: active ? 700 : 500, fontSize: '15px', color: active ? 'var(--pink-dark)' : 'var(--text)' }}>
+        {label}
+      </p>
+      {sublabel && <p style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>{sublabel}</p>}
+    </div>
+    {right ?? (active && <span style={{ color: 'var(--pink-dark)', fontSize: '18px', fontWeight: 700 }}>✓</span>)}
+  </div>
+);
+
 export const Settings: React.FC = () => {
-  const { showSettings, setShowSettings, t, language, setLanguage, theme, setTheme, fontStyle, setFontStyle, showToast } = useAppContext();
+  const {
+    showSettings, setShowSettings,
+    t, language, setLanguage,
+    theme, setTheme,
+    fontStyle, setFontStyle,
+    showToast,
+  } = useAppContext();
 
   if (!showSettings) return null;
 
-  const save = () => { showToast(t('saveSettings'), 'success'); setShowSettings(false); };
+  const save = () => {
+    showToast(t('saveSettings'), 'success');
+    setShowSettings(false);
+  };
 
   return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 2000, background: 'var(--bg)', overflowY: 'auto', maxWidth: '430px', margin: '0 auto' }}>
-      <div className="p-4" style={{ paddingBottom: '100px' }}>
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '24px' }}>
-          <button onClick={() => setShowSettings(false)} style={{ background: 'none', border: 'none', fontSize: '22px', cursor: 'pointer', color: 'var(--text)' }}>←</button>
-          <h1 className="hero-heading" style={{ fontSize: '26px' }}>⚙️ {t('settings')}</h1>
+    <div style={{
+      position: 'fixed', inset: 0, zIndex: 2000,
+      background: 'var(--bg)', overflowY: 'auto',
+      maxWidth: '430px', margin: '0 auto',
+    }}>
+      <div style={{ padding: '0 0 100px' }}>
+
+        {/* ── Header ── */}
+        <div style={{
+          position: 'sticky', top: 0, zIndex: 10,
+          background: 'var(--bg)',
+          display: 'flex', alignItems: 'center', gap: '12px',
+          padding: '16px 16px 12px',
+          borderBottom: '1px solid var(--nav-border, #F0F0F0)',
+        }}>
+          <button
+            onClick={() => setShowSettings(false)}
+            style={{ background: 'none', border: 'none', fontSize: '22px', cursor: 'pointer', color: 'var(--text)', padding: '4px' }}
+          >←</button>
+          <h1 style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text)' }}>⚙️ {t('settings')}</h1>
         </div>
 
-        {/* Language */}
-        <div className="card mb-4">
-          <h3 style={{ marginBottom: '14px', fontSize: '16px' }}>🌐 {t('language')}</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {LANGUAGES.map(lang => (
-              <div key={lang.code} onClick={() => setLanguage(lang.code as LangCode)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 16px', borderRadius: '12px', cursor: 'pointer', background: language === lang.code ? 'linear-gradient(135deg, var(--pink), var(--lavender))' : 'var(--bg)', border: `2px solid ${language === lang.code ? 'transparent' : '#E0E0E0'}`, transition: 'all 0.2s' }}>
-                <div>
-                  <span style={{ fontWeight: 700, fontSize: '15px', color: language === lang.code ? 'white' : 'var(--text)' }}>{lang.native}</span>
-                  <span style={{ fontSize: '12px', marginLeft: '8px', color: language === lang.code ? 'rgba(255,255,255,0.8)' : 'var(--text-muted)' }}>{lang.label}</span>
+        <div style={{ padding: '20px 16px 0' }}>
+
+          {/* ── 🌐 Language ── */}
+          <Section icon="🌐" title={t('language')}>
+            {LANGUAGES.map((lang, i) => (
+              <Row
+                key={lang.code}
+                label={lang.native}
+                sublabel={lang.label}
+                active={language === lang.code}
+                last={i === LANGUAGES.length - 1}
+                onClick={() => setLanguage(lang.code as LangCode)}
+              />
+            ))}
+          </Section>
+
+          {/* ── 🎨 Appearance — Theme ── */}
+          <Section icon="🎨" title={t('theme')}>
+            {THEMES.map((th, i) => (
+              <div
+                key={th.id}
+                onClick={() => setTheme(th.id)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '14px',
+                  padding: '14px 16px',
+                  borderBottom: i < THEMES.length - 1 ? '1px solid var(--nav-border, #F0F0F0)' : 'none',
+                  cursor: 'pointer',
+                  background: theme === th.id ? 'var(--pink-light)' : 'transparent',
+                  transition: 'background 0.15s',
+                }}
+              >
+                {/* Theme preview swatch */}
+                <div style={{
+                  width: '40px', height: '40px', borderRadius: '10px',
+                  background: th.bg, border: `2px solid ${theme === th.id ? 'var(--pink)' : '#E0E0E0'}`,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontSize: '18px', flexShrink: 0,
+                }}>
+                  {th.emoji}
                 </div>
-                {language === lang.code && <span style={{ color: 'white', fontSize: '18px' }}>✓</span>}
+                <p style={{ flex: 1, fontWeight: theme === th.id ? 700 : 500, fontSize: '15px', color: theme === th.id ? 'var(--pink-dark)' : 'var(--text)' }}>
+                  {t(th.key)}
+                </p>
+                {theme === th.id && <span style={{ color: 'var(--pink-dark)', fontSize: '18px', fontWeight: 700 }}>✓</span>}
               </div>
             ))}
-          </div>
-        </div>
+          </Section>
 
-        {/* Theme */}
-        <div className="card mb-4">
-          <h3 style={{ marginBottom: '14px', fontSize: '16px' }}>🎨 {t('theme')}</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-            {THEMES.map(th => (
-              <div key={th.id} onClick={() => setTheme(th.id)} style={{ padding: '16px 8px', borderRadius: '14px', textAlign: 'center', cursor: 'pointer', border: `2px solid ${theme === th.id ? 'var(--pink)' : '#E0E0E0'}`, background: th.id === 'dark' ? '#1A1A2E' : th.id === 'maternal' ? '#FFF0F5' : '#FFF8F9', transition: 'border-color 0.2s' }}>
-                <div style={{ fontSize: '28px', marginBottom: '6px' }}>{th.emoji}</div>
-                <p style={{ fontSize: '12px', fontWeight: 700, color: th.id === 'dark' ? '#E8E8F0' : 'var(--text)' }}>{t(th.key)}</p>
-                {theme === th.id && <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--pink)', margin: '6px auto 0' }} />}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Font */}
-        <div className="card mb-6">
-          <h3 style={{ marginBottom: '14px', fontSize: '16px' }}>🔤 {t('font')}</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            {FONTS.map(f => (
-              <div key={f.id} onClick={() => setFontStyle(f.id)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 16px', borderRadius: '12px', cursor: 'pointer', border: `2px solid ${fontStyle === f.id ? 'var(--pink)' : '#E0E0E0'}`, background: fontStyle === f.id ? 'var(--pink-light)' : 'var(--bg)', transition: 'all 0.2s' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <span style={{ fontSize: f.id === 'accessible' ? '22px' : f.id === 'elegant' ? '18px' : '16px', fontFamily: f.id === 'elegant' ? 'Georgia, serif' : 'inherit', fontWeight: 700, color: 'var(--pink-dark)' }}>{f.preview}</span>
-                  <span style={{ fontWeight: 600, fontSize: '14px' }}>{t(f.key)}</span>
+          {/* ── 🔤 Font ── */}
+          <Section icon="🔤" title={t('font')}>
+            {FONTS.map((f, i) => (
+              <div
+                key={f.id}
+                onClick={() => setFontStyle(f.id)}
+                style={{
+                  display: 'flex', alignItems: 'center', gap: '14px',
+                  padding: '14px 16px',
+                  borderBottom: i < FONTS.length - 1 ? '1px solid var(--nav-border, #F0F0F0)' : 'none',
+                  cursor: 'pointer',
+                  background: fontStyle === f.id ? 'var(--pink-light)' : 'transparent',
+                  transition: 'background 0.15s',
+                }}
+              >
+                {/* Font preview */}
+                <div style={{
+                  width: '40px', height: '40px', borderRadius: '10px',
+                  border: `2px solid ${fontStyle === f.id ? 'var(--pink)' : '#E0E0E0'}`,
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  fontFamily: f.family, fontSize: f.size, fontWeight: 700,
+                  color: fontStyle === f.id ? 'var(--pink-dark)' : 'var(--text-muted)',
+                  flexShrink: 0,
+                }}>
+                  {f.sample}
                 </div>
-                {fontStyle === f.id && <span style={{ color: 'var(--pink-dark)', fontSize: '18px' }}>✓</span>}
+                <div style={{ flex: 1 }}>
+                  <p style={{ fontWeight: fontStyle === f.id ? 700 : 500, fontSize: '15px', color: fontStyle === f.id ? 'var(--pink-dark)' : 'var(--text)', fontFamily: f.family }}>
+                    {t(f.key)}
+                  </p>
+                  <p style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    {f.family.split(',')[0]}
+                  </p>
+                </div>
+                {fontStyle === f.id && <span style={{ color: 'var(--pink-dark)', fontSize: '18px', fontWeight: 700 }}>✓</span>}
               </div>
             ))}
-          </div>
-        </div>
+          </Section>
 
-        <button className="btn btn-primary w-full" onClick={save}>{t('saveSettings')}</button>
+          {/* ── ℹ️ About ── */}
+          <Section icon="ℹ️" title="About">
+            <Row label="MamaCare" sublabel="Maternal Health Tracker v1.0" last />
+          </Section>
+
+          {/* Save button */}
+          <button
+            className="btn btn-primary w-full"
+            onClick={save}
+            style={{ marginTop: '8px', padding: '16px', fontSize: '16px', borderRadius: '14px' }}
+          >
+            {t('saveSettings')}
+          </button>
+        </div>
       </div>
     </div>
   );
